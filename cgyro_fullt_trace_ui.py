@@ -22,14 +22,14 @@ try:
     from cgyro_fullt_trace_plot import FigureSettings, build_figure, export_bundle, suggested_bundle_name
     from cgyro_io import write_json_atomic
     from cgyro_ui_language import get_language, LocalizedCombobox
-    from cgyro_ui_common import configure_theme, ui_text, FormLayout, CollapsibleSection, bind_local_scroll, show_interface_guide
+    from cgyro_ui_common import configure_theme, ui_text, FormLayout, CollapsibleSection, bind_local_scroll, show_interface_guide, set_tooltip, style_toolbar
 except ImportError:
     from .cgyro_fullt_trace_core import TraceCancelled, TraceSettings, trace_case
     from .cgyro_fullt_style import FULLT_COLOR_SCALES
     from .cgyro_fullt_trace_plot import FigureSettings, build_figure, export_bundle, suggested_bundle_name
     from .cgyro_io import write_json_atomic
     from .cgyro_ui_language import get_language, LocalizedCombobox
-    from .cgyro_ui_common import configure_theme, ui_text, FormLayout, CollapsibleSection, bind_local_scroll, show_interface_guide
+    from .cgyro_ui_common import configure_theme, ui_text, FormLayout, CollapsibleSection, bind_local_scroll, show_interface_guide, set_tooltip, style_toolbar
 
 
 DIRECTIONS = {"Maximum positive T": "positive", "Minimum negative T": "negative"}
@@ -80,7 +80,7 @@ class FullTTraceApp:
         self.root.configure(menu=menu)
         self.root.bind("<Control-o>", lambda _e: self.load_session())
         self.root.bind("<Control-s>", lambda _e: self.save_session())
-        self.status = tk.StringVar(value=tr("就绪 · 各面板共用色标", "Ready · one shared color scale"))
+        self.status = tk.StringVar(value=tr("就绪", "Ready"))
         ttk.Label(self.root, textvariable=self.status, style="Status.TLabel", padding=(12, 7)).pack(side="bottom", fill="x")
         body = ttk.Frame(self.root, padding=(10, 8, 10, 0))
         body.pack(fill="both", expand=True)
@@ -103,7 +103,7 @@ class FullTTraceApp:
         self.case_list.configure(yscrollcommand=ybar.set, xscrollcommand=xbar.set)
         self._button(case_frame, tr("添加算例…", "Add case…"), self.add_case).grid(row=2, column=0, sticky="ew", pady=(6, 0), padx=(0, 5))
         self._button(case_frame, tr("移除", "Remove"), self.remove_cases).grid(row=2, column=1, sticky="ew", pady=(6, 0))
-        ttk.Label(case_frame, text=tr("未选择时追踪全部算例", "No selection uses all cases"), style="Hint.TLabel").grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        set_tooltip(self.case_list, "未选择时追踪全部算例；Ctrl / Shift 多选。", "No selection traces all cases. Ctrl / Shift selects multiple cases.")
 
         self.option_tabs = tabs = ttk.Notebook(left)
         tabs.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
@@ -123,28 +123,28 @@ class FullTTraceApp:
             self._forms.append(FormLayout(frame))
             return frame
 
-        mode = group(trace_tab, tr("起点与追踪", "Initial mode and trace"))
+        mode = group(trace_tab, tr("追踪参数", "Trace parameters"))
         for row, (key, label, choices) in enumerate([
             ("diagnostic", tr("诊断", "Diagnostic"), DIAGNOSTICS),
-            ("kx", tr("kx · 起点", "Initial kx"), None),
-            ("ky", tr("ky · 固定", "Fixed ky"), None),
+            ("kx", tr("起始 kx", "Initial kx"), None),
+            ("ky", tr("固定 ky", "Fixed ky"), None),
             ("steps", tr("面板数", "Panels"), None),
             ("direction", tr("极值方向", "Direction"), DIRECTIONS)]):
             self._entry(mode, row, key, label, choices)
         time_group = group(trace_tab, tr("时间平均", "Time average"))
         self._entry(time_group, 0, "t_start", "Time start")
         self._entry(time_group, 1, "t_end", "Time end")
-        ttk.Label(time_group, text=tr("留空：末段 50% / 最后时刻", "Blank: last 50% / last sample"), style="Hint.TLabel").grid(row=2, column=0, columnspan=2, sticky="w")
-        advanced = group(trace_tab, tr("重复模式与计算说明", "Repeated modes and calculation notes"), collapsed=True)
+        set_tooltip(self.field_widgets["t_start"], "留空使用末段 50%。", "Blank uses the last 50%.")
+        set_tooltip(self.field_widgets["t_end"], "留空使用最后时刻。", "Blank uses the last sample.")
+        advanced = group(trace_tab, tr("重复模式", "Repeated modes"), collapsed=True)
         self._entry(advanced, 0, "cycles", tr("重复模式", "Repeated mode"), CYCLES)
-        ttk.Label(advanced, text=tr("每一步固定 ky，只改变 kx。极值在 ky′ = ky 的行上选取，各步使用相同的 Re(T) 时间平均区间。", "Fixed ky at every step; only kx changes. Extrema use the ky′ = ky row and the same mean Re(T) time window."),
-                  style="Hint.TLabel", wraplength=265).grid(row=1, column=0, columnspan=2, sticky="w", pady=5)
+        set_tooltip(self.field_widgets["cycles"], "每步固定 ky，在 ky′ = ky 上选择极值。", "Each step keeps ky fixed and selects an extremum on ky′ = ky.")
 
         size = group(figure_tab, tr("尺寸与文字", "Size and typography"))
-        for row, (key, label) in enumerate([("width_mm", tr("图宽 · mm", "Width · mm")),
-                    ("panel_height_mm", tr("面板高 · mm", "Panel height · mm")), ("font_pt", tr("字号 · pt", "Font · pt"))]):
+        for row, (key, label) in enumerate([("width_mm", tr("图宽 (mm)", "Width (mm)")),
+                    ("panel_height_mm", tr("面板高 (mm)", "Panel height (mm)")), ("font_pt", tr("字号 (pt)", "Font (pt)"))]):
             self._entry(size, row, key, label)
-        colors = group(figure_tab, tr("渲染与共用色标", "Rendering and shared color scale"))
+        colors = group(figure_tab, tr("色标与显示", "Color and rendering"))
         for row, (key, label, choices) in enumerate([
             ("glyph", tr("渲染", "Rendering"), GLYPHS),
             ("color_scale", tr("色标映射", "Color scale"), FULLT_COLOR_SCALES),
@@ -155,11 +155,12 @@ class FullTTraceApp:
         self.vars["panel_multipliers"].trace_add("write", self._multipliers_changed)
         self.vars["normalize"] = tk.BooleanVar(value=False)
         ttk.Checkbutton(colors, text=tr("除以全局 max |T|", "Divide by global max |T|"), variable=self.vars["normalize"]).grid(row=5, column=0, columnspan=2, sticky="w")
-        ttk.Label(colors, text=tr("色标留空时由原始数据确定；倍率不改变色标范围。", "Blank color max uses raw maps; multipliers keep that range."),
-                  style="Hint.TLabel", wraplength=265).grid(row=6, column=0, columnspan=2, sticky="w", pady=4)
+        set_tooltip(self.field_widgets["color_max"], "留空时由原始数据确定；面板倍率不改变色标范围。", "Blank uses the data range. Panel multipliers do not change this range.")
         limits = group(figure_tab, tr("坐标范围", "Axis limits"))
-        self._entry(limits, 0, "xlim", "kx′ min, max")
-        self._entry(limits, 1, "ylim", "ky′ min, max")
+        self._entry(limits, 0, "xlim", tr("kx′ 范围", "kx′ range"))
+        self._entry(limits, 1, "ylim", tr("ky′ 范围", "ky′ range"))
+        for key in ("xlim", "ylim"):
+            set_tooltip(self.field_widgets[key], "最小值, 最大值；留空使用自动范围。", "Min, max. Blank uses automatic limits.")
         details = group(figure_tab, tr("标题与导出精度", "Titles and export resolution"), collapsed=True)
         self._entry(details, 0, "title", tr("总标题", "Context title"))
         self._entry(details, 1, "colorbar_label", tr("色标标题", "Colorbar label"))
@@ -197,13 +198,13 @@ class FullTTraceApp:
         views = ttk.Notebook(right)
         views.grid(row=1, column=0, sticky="nsew")
         preview, table_frame = ttk.Frame(views), ttk.Frame(views)
-        views.add(preview, text=tr("多面板预览", "Stacked figure"))
-        views.add(table_frame, text=tr("追踪坐标与数值", "Trace coordinates and values"))
+        views.add(preview, text=tr("预览", "Preview"))
+        views.add(table_frame, text=tr("追踪数据", "Trace data"))
         preview.columnconfigure(0, weight=1)
         preview.rowconfigure(1, weight=1)
         self.toolbar_frame = ttk.Frame(preview)
         self.toolbar_frame.grid(row=0, column=0, columnspan=2, sticky="ew")
-        self.scroll_canvas = tk.Canvas(preview, background="#e8ecf1", highlightthickness=0)
+        self.scroll_canvas = tk.Canvas(preview, background=configure_theme(self.root)["palette"]["surface_alt"], highlightthickness=0)
         self.scroll_canvas.grid(row=1, column=0, sticky="nsew")
         bar = ttk.Scrollbar(preview, command=self.scroll_canvas.yview)
         bar.grid(row=1, column=1, sticky="ns")
@@ -213,7 +214,7 @@ class FullTTraceApp:
         self.figure_frame = ttk.Frame(self.scroll_canvas)
         self.scroll_canvas.create_window(0, 0, window=self.figure_frame, anchor="nw")
         self.figure_frame.bind("<Configure>", lambda _e: self.scroll_canvas.configure(scrollregion=self.scroll_canvas.bbox("all")))
-        ttk.Label(self.figure_frame, text=tr("添加算例，设置起点，然后开始追踪。\n预览保留出图比例，可滚动查看全部面板。", "Add cases, set the initial mode, then Trace.\nThe preview keeps the publication aspect ratio."),
+        ttk.Label(self.figure_frame, text=tr("添加算例开始追踪", "Add cases to begin"),
                   padding=24, style="Muted.TLabel", wraplength=340).pack()
         columns = ("step", "kx", "ky", "kx_prime", "ky_prime", "T", "next_kx", "next_ky", "mirror")
         captions = ("Step", "kx", "ky", "Peak kx′", "Peak ky′", "Re(T)", "Next kx", "Next ky", "Conjugate")
@@ -240,8 +241,9 @@ class FullTTraceApp:
         export_settings.body.columnconfigure(0, weight=1)
         ttk.Entry(export_settings.body, textvariable=self.output_var, width=12).grid(row=0, column=0, sticky="ew")
         ttk.Button(export_settings.body, text="…", width=3, command=self.choose_output).grid(row=0, column=1, padx=(5, 0))
-        ttk.Checkbutton(export_settings.body, text="PDF + SVG + PNG; + TIFF", variable=self.tiff_var).grid(row=1, column=0, columnspan=2, sticky="w")
-        self.export_button = self._button(export, tr("导出图片与数据…", "Export figures + data…"), self.export)
+        ttk.Checkbutton(export_settings.body, text=tr("同时导出 TIFF", "Include TIFF"), variable=self.tiff_var).grid(row=1, column=0, columnspan=2, sticky="w")
+        self.export_button = self._button(export, tr("导出…", "Export…"), self.export)
+        set_tooltip(self.export_button, "导出 PDF、SVG、PNG 和追踪数据。", "Export PDF, SVG, PNG and trace data.")
         self.export_button.grid(row=0, column=1, sticky="ne")
         self.main_pane.bind("<Configure>", self._fit_panes, add="+")
         self.main_pane.bind("<ButtonRelease-1>", self._fit_panes, add="+")
@@ -455,6 +457,7 @@ class FullTTraceApp:
             self.canvas = FigureCanvasTkAgg(rendered, master=self.figure_frame)
             self.canvas.get_tk_widget().pack()
             self.toolbar = NavigationToolbar2Tk(self.canvas, self.toolbar_frame, pack_toolbar=False)
+            style_toolbar(self.toolbar)
             self.toolbar.pack(fill="x")
             self.canvas.draw()
             self.figure_settings = figure

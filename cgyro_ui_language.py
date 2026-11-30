@@ -49,7 +49,7 @@ ZH = {
     "vs Time": "随时间", "vs ky": "随 ky", "vs kx": "随 kx", "vs xy": "x–y 平面", "vs kxky": "kx–ky 平面",
     "Field:": "场：", "Species:": "粒子种类：", "Mode:": "模式：", "Moment:": "物理量：",
     "View:": "视图：", "X-axis:": "横轴：", "Quantity:": "物理量：", "Normalize:": "归一化：",
-    "Others:": "诊断：", "Spectrum:": "谱类型：", "Time Start:": "Time start · 起点", "Time End:": "Time end · 终点",
+    "Others:": "诊断：", "Spectrum:": "谱类型：", "Time Start:": "起始时间", "Time End:": "结束时间",
     "Divided by ky": "除以 ky", "Decompose by Field": "按场分解", "Error bars": "误差棒",
     "Normalize to real ion (max density)": "按实离子归一化（最大密度）", "All species (first case)": "全部粒子种类（首个算例）",
     "Electron-scale spatial axes": "空间坐标按电子尺度归一化", "Log X": "X 对数", "Log Y": "Y 对数", "Log z": "Z 对数",
@@ -67,8 +67,8 @@ ZH = {
     "Maximum positive T": "最大正 T", "Minimum negative T": "最小负 T", "Stop at repeat": "重复时停止",
     "Allow repeats": "允许重复", "Skip visited modes": "跳过已访问模式", "Smooth (classic FULLT)": "平滑（经典 FULLT）",
     "Diamonds (grid samples)": "菱形（网格采样）", "Cells": "网格单元", "Auto (1, 2, 5, 10...)": "自动（1、2、5、10…）",
-    "None (original ratios)": "无（原始比例）", "Custom multipliers": "自定义倍率", "Time start": "Time start · 起点",
-    "Time end": "Time end · 终点", "Step": "步骤", "Peak kx′": "极值 kx′", "Peak ky′": "极值 ky′",
+    "None (original ratios)": "无（原始比例）", "Custom multipliers": "自定义倍率", "Time start": "起始时间",
+    "Time end": "结束时间", "Step": "步骤", "Peak kx′": "极值 kx′", "Peak ky′": "极值 ky′",
     "Next kx": "下一步 kx", "Next ky": "下一步 ky", "Conjugate": "共轭",
     "Connection mode": "连接方式", "Direct connection": "直接连接", "HTTP proxy (default)": "HTTP 代理（默认）",
     "Use an existing SOCKS5 proxy": "使用现有 SOCKS5 代理", "Start an SSH dynamic SOCKS5 tunnel": "建立 SSH 动态 SOCKS5 隧道",
@@ -82,6 +82,13 @@ ZH = {
     "Tip: use Ctrl/Shift to select multiple folders.": "使用 Ctrl / Shift 选择多个目录。",
     "Choose a value for each case. Leave a cell blank to average over that axis; plain numbers match the nearest physical value; use idx:n only for an explicit array index.": "为每个算例设置取值。留空对该轴取平均；数字匹配最近的物理量；仅 idx:n 表示数组索引。",
 }
+
+
+# English display aliases are presentation-only. LocalizedCombobox keeps original tokens.
+EN = {"v.s ky": "vs ky", "v.s kx": "vs kx", "v.s theta": "vs θ",
+      "v.s Time": "vs time", "v.s ky_time": "ky–time", "v.s 2D": "2D scan",
+      "v.s kx (estimated)": "vs kx (estimated)", "Time Start:": "Start time",
+      "Time End:": "End time", "Time start": "Start time", "Time end": "End time"}
 
 
 def get_language(root):
@@ -115,13 +122,13 @@ class UiLanguage:
 
     def pair(self, chinese, english):
         self.catalog[english] = chinese
-        return chinese if self.chinese else english
+        return chinese if self.chinese else EN.get(english, english)
 
     def text(self, text):
         value = str(text)
         reverse = {zh: en for en, zh in self.catalog.items()}
-        english = reverse.get(value, value)
-        return self.catalog.get(english, english) if self.chinese else english
+        english = reverse.get(value, {v: k for k, v in EN.items()}.get(value, value))
+        return self.catalog.get(english, english) if self.chinese else EN.get(english, english)
 
     def install_menu(self, menubar, status=None, on_change=None):
         self.status, self.on_change = status, on_change

@@ -11,6 +11,39 @@ from unittest.mock import patch
 
 @unittest.skipUnless(os.environ.get("CGYRO_TEST_TK_LAYOUT") == "1", "optional Tk workflow integration")
 class GuiWorkflowTests(unittest.TestCase):
+    def test_ui_palette_and_language_keep_scientific_figure_and_options(self):
+        from cgyro_ui_common import apply_theme
+        from cgyro_ui_language import get_language
+        with self.app() as app:
+            app.plot_type_var.set('Flux')
+            app.flux_xaxis_var.set('v.s ky')
+            app.update_options()
+            app.ax.clear()
+            line, = app.ax.plot([0, 1], [1, 3], color='red', linewidth=2)
+            original = app._get_workspace_state()
+            figure_state = (line.get_color(), line.get_linewidth(), app.fig.get_facecolor(),
+                            app.ax.get_xlim(), app.ax.get_ylim())
+            language = get_language(app.root)
+            for theme in ('dark', 'light'):
+                apply_theme(app.root, theme)
+                for code in ('zh', 'en'):
+                    language.variable.set(code)
+                    language.apply()
+                    self.assertEqual(app._get_workspace_state(), original)
+                    self.assertEqual((line.get_color(), line.get_linewidth(), app.fig.get_facecolor(),
+                                      app.ax.get_xlim(), app.ax.get_ylim()), figure_state)
+            self.assertEqual(app.flux_xaxis_combo.display.get(), 'vs ky')
+            app.flux_xaxis_combo.display.set('vs time')
+            self.assertEqual(app.flux_xaxis_var.get(), 'v.s Time')
+
+    def test_ui_type_scale_is_bounded_at_multiple_dpi_settings(self):
+        for scaling in (1., 1.5, 2.):
+            with self.app(scaling=scaling) as app:
+                scale = float(app.root.tk.call('tk', 'scaling'))
+                sizes = {font.cget('size') for font in app.root._cgyro_theme['fonts'].values()}
+                self.assertLessEqual(len(sizes), 3)
+                self.assertGreaterEqual(min(sizes) * scale, 12)
+
     def test_fullt_plot_button_keeps_grid_on_saved_modes_after_zoom(self):
         from matplotlib.collections import LineCollection
         from cgyro_fullt_style import FulltModeMarker
@@ -203,8 +236,8 @@ class GuiWorkflowTests(unittest.TestCase):
                             self.assertEqual(app.option_tabs.tab(0, "text"), lang.text("Trace settings"))
                             self.assertEqual(app.option_tabs.tab(1, "text"), lang.text("Figure style"))
                             views = app.table.master.master
-                            self.assertEqual(views.tab(0, "text"), lang.text("Stacked figure"))
-                            self.assertEqual(views.tab(1, "text"), lang.text("Trace coordinates and values"))
+                            self.assertEqual(views.tab(0, "text"), lang.text("Preview"))
+                            self.assertEqual(views.tab(1, "text"), lang.text("Trace data"))
                 self.assertEqual(json.loads(lang.path.read_text())["language"], "en")
 
     def test_chinese_switch_and_saved_preference_do_not_depend_on_font_detection(self):

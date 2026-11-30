@@ -14,554 +14,167 @@ except ImportError:
     from .cgyro_fonts import GUI_FONT_SIZE, gui_font_family, configure_plot_fonts
 
 
-# Harmonized scientific desktop palettes.
-# Surfaces that host arbitrary child ttk widgets intentionally share `bg` so
-# dynamically created labels/checkbuttons never show mismatched background boxes.
-THEMES = {
-    "light": {
-        "bg": "#f5f7fb",
-        "surface": "#ffffff",
-        "surface_alt": "#eef2f8",
-        "surface_hover": "#e7eef8",
-        "surface_active": "#dbe6f5",
-        "fg": "#1a2433",
-        "fg_secondary": "#334155",
-        "muted": "#5c6b80",
-        "placeholder": "#7a899e",
-        "border": "#d5deec",
-        "border_subtle": "#e2e8f2",
-        "border_strong": "#bcc8db",
-        "accent": "#1d5bbf",
-        "accent_hover": "#164899",
-        "accent_pressed": "#11397a",
-        "accent_dark": "#163f80",
-        "accent_soft": "#e8f0fe",
-        "select_bg": "#1d5bbf",
-        "select_fg": "#ffffff",
-        "tree_select_bg": "#dbeafe",
-        "tree_select_fg": "#163f80",
-        "disabled_bg": "#edf1f7",
-        "disabled_fg": "#94a3b8",
-        "trough": "#e9eef6",
-        "scroll_thumb": "#c4cfdf",
-        "scroll_hover": "#9aaac2",
-        "scroll_pressed": "#6f83a0",
-        "disclosure_bg": "#ecf1f8",
-        "disclosure_hover": "#e1eaf6",
-        "code_bg": "#edf2f8",
-        "code_fg": "#1e3a6d",
-    },
-    "dark": {
-        "bg": "#141922",
-        "surface": "#1c2330",
-        "surface_alt": "#232c3c",
-        "surface_hover": "#2a3548",
-        "surface_active": "#324057",
-        "fg": "#e6edf6",
-        "fg_secondary": "#c3cfe0",
-        "muted": "#8e9eb5",
-        "placeholder": "#6e7f99",
-        "border": "#2e3a4e",
-        "border_subtle": "#253042",
-        "border_strong": "#3e4e68",
-        "accent": "#4c8df6",
-        "accent_hover": "#6aa1fa",
-        "accent_pressed": "#3574db",
-        "accent_dark": "#8cb8ff",
-        "accent_soft": "#1f304d",
-        "select_bg": "#3b7be6",
-        "select_fg": "#ffffff",
-        "tree_select_bg": "#243b61",
-        "tree_select_fg": "#e6edf6",
-        "disabled_bg": "#1a202c",
-        "disabled_fg": "#5c6c84",
-        "trough": "#19202c",
-        "scroll_thumb": "#39475e",
-        "scroll_hover": "#4d5f7d",
-        "scroll_pressed": "#647a9e",
-        "disclosure_bg": "#1e2635",
-        "disclosure_hover": "#273247",
-        "code_bg": "#232d3f",
-        "code_fg": "#a9c7ff",
-    },
-}
+# Radix steps: 1/2 surfaces, 3/4/5 controls, 6/7/8 borders, 9/10 accent,
+# 11 secondary text, 12 primary text. Scientific colormaps are separate.
+try:
+    from cgyro_ui_palette import RADIX
+except ImportError:
+    from .cgyro_ui_palette import RADIX
+
+
+def _palette(mode):
+    scales = RADIX[mode]
+    n = lambda step: scales["slate"][step - 1]
+    b = lambda step: scales["blue"][step - 1]
+    return dict(bg=n(1), surface=n(2), surface_alt=n(3), surface_hover=n(4),
+                surface_active=n(5), fg=n(12), fg_secondary=n(12), muted=n(11),
+                placeholder=n(11), border=n(7), border_subtle=n(6), border_strong=n(8),
+                accent=b(9), accent_hover=b(10), accent_pressed=b(10), accent_dark=b(11),
+                accent_soft=b(3), select_bg=b(5), select_fg=b(12),
+                tree_select_bg=b(5), tree_select_fg=b(12), disabled_bg=n(3), disabled_fg=n(11),
+                trough=n(3), scroll_thumb=n(7), scroll_hover=n(8), scroll_pressed=n(9),
+                disclosure_bg=n(1), disclosure_hover=n(3), code_bg=n(3), code_fg=n(12),
+                warning_bg=scales["amber"][2], warning_fg=scales["amber"][10],
+                error=scales["red"][10], on_accent="#ffffff")
+
+
+THEMES = {mode: _palette(mode) for mode in ("light", "dark")}
 
 
 def _resolve_theme_mode(mode=None):
-    candidate = mode or os.environ.get("CGYRO_UI_THEME", "light")
-    key = str(candidate).strip().lower()
+    key = str(mode or os.environ.get("CGYRO_UI_THEME", "light")).strip().lower()
     return key if key in THEMES else "light"
 
 
-def _apply_palette(root, style, fonts, palette):
-    p = palette
-    bg = p["bg"]
-    surface = p["surface"]
-    fg = p["fg"]
-    fg_secondary = p["fg_secondary"]
-    muted = p["muted"]
-    border = p["border"]
-    border_subtle = p["border_subtle"]
-    border_strong = p["border_strong"]
-    accent = p["accent"]
-
+def _apply_palette(root, style, fonts, p):
+    bg, fg = p["bg"], p["fg"]
     root.configure(background=bg)
-    root.option_add("*Font", "TkDefaultFont")
-
-    # Classic Tk widgets (Listbox, Text, Menu, Combobox popdown)
-    root.option_add("*Listbox.background", surface)
-    root.option_add("*Listbox.foreground", fg)
-    root.option_add("*Listbox.selectBackground", p["select_bg"])
-    root.option_add("*Listbox.selectForeground", p["select_fg"])
-    root.option_add("*Listbox.highlightBackground", border)
-    root.option_add("*Listbox.highlightColor", accent)
-    root.option_add("*Listbox.highlightThickness", 1)
-    root.option_add("*Listbox.borderWidth", 0)
-    root.option_add("*Listbox.relief", "flat")
+    # Named fonts retain explicit section weights; no wildcard Font override.
+    for kind in ("Listbox", "Text", "Menu", "TCombobox*Listbox"):
+        for key, value in dict(background=p["surface"], foreground=fg,
+                               selectBackground=p["select_bg"], selectForeground=p["select_fg"],
+                               highlightBackground=p["border"], highlightColor=p["accent"],
+                               borderWidth=0, relief="flat").items():
+            root.option_add("*" + kind + "." + key, value)
     root.option_add("*Listbox.activestyle", "none")
-
-    root.option_add("*Text.background", surface)
-    root.option_add("*Text.foreground", fg)
     root.option_add("*Text.insertBackground", fg)
-    root.option_add("*Text.selectBackground", p["select_bg"])
-    root.option_add("*Text.selectForeground", p["select_fg"])
-    root.option_add("*Text.highlightBackground", border)
-    root.option_add("*Text.highlightColor", accent)
-    root.option_add("*Text.highlightThickness", 1)
-    root.option_add("*Text.borderWidth", 0)
-    root.option_add("*Text.relief", "flat")
-
-    root.option_add("*TCombobox*Listbox.background", surface)
-    root.option_add("*TCombobox*Listbox.foreground", fg)
-    root.option_add("*TCombobox*Listbox.selectBackground", p["select_bg"])
-    root.option_add("*TCombobox*Listbox.selectForeground", p["select_fg"])
-    root.option_add("*TCombobox*Listbox.borderWidth", 0)
-    root.option_add("*TCombobox*Listbox.relief", "flat")
-
-    root.option_add("*Menu.background", surface)
-    root.option_add("*Menu.foreground", fg)
-    root.option_add("*Menu.activeBackground", p["accent_soft"])
-    root.option_add("*Menu.activeForeground", p["accent_dark"])
-    root.option_add("*Menu.relief", "flat")
-    root.option_add("*Menu.borderWidth", 1)
-
-    # Global ttk defaults
-    style.configure(
-        ".",
-        font=fonts["body"],
-        background=bg,
-        foreground=fg,
-        bordercolor=border,
-        lightcolor=bg,
-        darkcolor=border,
-        troughcolor=p["trough"],
-        focuscolor=p["accent_soft"],
-        selectbackground=p["select_bg"],
-        selectforeground=p["select_fg"],
-        fieldbackground=surface,
-        insertcolor=fg,
-    )
-
+    root.option_add("*Menu.activeBackground", p["surface_hover"])
+    root.option_add("*Menu.activeForeground", fg)
+    style.configure(".", font=fonts["body"], background=bg, foreground=fg,
+                    bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"],
+                    fieldbackground=p["surface"], troughcolor=p["trough"],
+                    selectbackground=p["select_bg"], selectforeground=p["select_fg"],
+                    focuscolor=p["accent"], borderwidth=1)
     style.configure("TFrame", background=bg)
     style.configure("TLabel", background=bg, foreground=fg)
-
-    # Input controls: crisp white/surface fields with accent focus border
-    style.configure(
-        "TEntry",
-        padding=(8, 5),
-        fieldbackground=surface,
-        foreground=fg,
-        bordercolor=border_strong,
-        lightcolor=surface,
-        darkcolor=border_strong,
-        insertcolor=fg,
-        selectbackground=p["select_bg"],
-        selectforeground=p["select_fg"],
-    )
-    style.map(
-        "TEntry",
-        fieldbackground=[("disabled", p["disabled_bg"]), ("readonly", p["surface_alt"])],
-        foreground=[("disabled", p["disabled_fg"])],
-        bordercolor=[("disabled", border_subtle), ("focus", accent), ("hover", accent)],
-        lightcolor=[("focus", accent)],
-    )
+    # Tk/ttk rasterizes borders to integer device pixels. Groups are borderless;
+    # interactive fields retain the minimum one-pixel outline and focus cue.
+    for name in ("TEntry", "TCombobox", "TSpinbox"):
+        style.configure(name, padding=(6, 4), borderwidth=1, relief="flat",
+                        fieldbackground=p["surface"], background=p["surface_alt"],
+                        arrowsize=12, arrowcolor=p["muted"], insertcolor=fg)
+        style.map(name, foreground=[("disabled", p["disabled_fg"]), ("!disabled", fg)],
+                  fieldbackground=[("disabled", p["disabled_bg"]), ("readonly", p["surface"])],
+                  bordercolor=[("focus", p["accent"]), ("active", p["border_strong"])],
+                  lightcolor=[("focus", p["accent"])], darkcolor=[("focus", p["accent"])])
     style.configure("Placeholder.TEntry", foreground=p["placeholder"])
-
-    style.configure(
-        "TCombobox",
-        padding=(8, 5),
-        fieldbackground=surface,
-        foreground=fg,
-        background=p["surface_alt"],
-        bordercolor=border_strong,
-        lightcolor=surface,
-        darkcolor=border_strong,
-        arrowsize=14,
-        arrowcolor=fg_secondary,
-    )
-    style.map(
-        "TCombobox",
-        fieldbackground=[
-            ("disabled", p["disabled_bg"]),
-            ("readonly", "focus", surface),
-            ("readonly", surface),
-        ],
-        foreground=[("disabled", p["disabled_fg"]), ("readonly", fg)],
-        background=[("active", p["surface_hover"]), ("disabled", p["disabled_bg"])],
-        bordercolor=[("disabled", border_subtle), ("focus", accent), ("active", accent)],
-        arrowcolor=[("disabled", p["disabled_fg"]), ("active", accent)],
-    )
-
-    style.configure(
-        "TSpinbox",
-        padding=(8, 4),
-        fieldbackground=surface,
-        foreground=fg,
-        background=p["surface_alt"],
-        bordercolor=border_strong,
-        lightcolor=surface,
-        darkcolor=border_strong,
-        arrowsize=13,
-        arrowcolor=fg_secondary,
-    )
-    style.map(
-        "TSpinbox",
-        fieldbackground=[("disabled", p["disabled_bg"])],
-        foreground=[("disabled", p["disabled_fg"])],
-        bordercolor=[("disabled", border_subtle), ("focus", accent)],
-        arrowcolor=[("disabled", p["disabled_fg"]), ("active", accent)],
-    )
-
-    # Buttons: clean modern flat-bordered surfaces with crisp hover/pressed states
-    style.configure(
-        "TButton",
-        font=fonts["body"],
-        background=surface,
-        foreground=fg,
-        bordercolor=border_strong,
-        lightcolor=surface,
-        darkcolor=border_strong,
-        borderwidth=1,
-        relief="solid",
-        padding=(12, 6),
-        focuscolor=p["accent_soft"],
-    )
-    style.map(
-        "TButton",
-        background=[
-            ("disabled", p["disabled_bg"]),
-            ("pressed", "!disabled", p["surface_active"]),
-            ("active", "!disabled", p["surface_hover"]),
-        ],
-        foreground=[
-            ("disabled", p["disabled_fg"]),
-            ("active", "!disabled", p["accent_dark"]),
-        ],
-        bordercolor=[
-            ("disabled", border_subtle),
-            ("pressed", "!disabled", accent),
-            ("active", "!disabled", accent),
-            ("focus", "!disabled", accent),
-        ],
-    )
-
-    style.configure(
-        "Compact.TButton",
-        font=fonts["small"],
-        background=surface,
-        foreground=fg,
-        bordercolor=border_strong,
-        lightcolor=surface,
-        darkcolor=border_strong,
-        borderwidth=1,
-        relief="solid",
-        padding=(9, 4),
-    )
-    style.map(
-        "Compact.TButton",
-        background=[
-            ("disabled", p["disabled_bg"]),
-            ("pressed", "!disabled", p["surface_active"]),
-            ("active", "!disabled", p["surface_hover"]),
-        ],
-        foreground=[
-            ("disabled", p["disabled_fg"]),
-            ("active", "!disabled", p["accent_dark"]),
-        ],
-        bordercolor=[
-            ("disabled", border_subtle),
-            ("active", "!disabled", accent),
-            ("focus", "!disabled", accent),
-        ],
-    )
-
-    style.configure(
-        "Accent.TButton",
-        font=fonts["section"],
-        background=accent,
-        foreground="#ffffff",
-        bordercolor=accent,
-        lightcolor=accent,
-        darkcolor=p["accent_hover"],
-        borderwidth=1,
-        relief="flat",
-        padding=(14, 7),
-        focuscolor=p["accent_hover"],
-    )
-    style.map(
-        "Accent.TButton",
-        background=[
-            ("disabled", p["disabled_bg"]),
-            ("pressed", "!disabled", p["accent_pressed"]),
-            ("active", "!disabled", p["accent_hover"]),
-        ],
-        foreground=[
-            ("disabled", p["disabled_fg"]),
-            ("!disabled", "#ffffff"),
-        ],
-        bordercolor=[
-            ("disabled", border_subtle),
-            ("pressed", "!disabled", p["accent_pressed"]),
-            ("active", "!disabled", p["accent_hover"]),
-        ],
-    )
-
-    # Checkbuttons & Radiobuttons
-    style.configure(
-        "TCheckbutton",
-        background=bg,
-        foreground=fg,
-        padding=(2, 3),
-        indicatorcolor=surface,
-        focuscolor=p["accent_soft"],
-    )
-    style.map(
-        "TCheckbutton",
-        background=[("active", bg)],
-        foreground=[("disabled", p["disabled_fg"]), ("active", p["accent_dark"])],
-        indicatorcolor=[
-            ("disabled", p["disabled_bg"]),
-            ("selected", accent),
-            ("active", p["accent_soft"]),
-        ],
-    )
-
-    style.configure(
-        "TRadiobutton",
-        background=bg,
-        foreground=fg,
-        padding=(2, 3),
-        indicatorcolor=surface,
-        focuscolor=p["accent_soft"],
-    )
-    style.map(
-        "TRadiobutton",
-        background=[("active", bg)],
-        foreground=[("disabled", p["disabled_fg"]), ("active", p["accent_dark"])],
-        indicatorcolor=[
-            ("disabled", p["disabled_bg"]),
-            ("selected", accent),
-            ("active", p["accent_soft"]),
-        ],
-    )
-
-    # Notebook & Tabs: elevated active tab with soft inactive strip
-    style.configure(
-        "TNotebook",
-        background=bg,
-        bordercolor=border,
-        lightcolor=bg,
-        darkcolor=border,
-        tabmargins=(2, 4, 2, 0),
-        borderwidth=1,
-    )
-    style.configure(
-        "TNotebook.Tab",
-        font=fonts["body"],
-        background=p["surface_alt"],
-        foreground=muted,
-        bordercolor=border,
-        lightcolor=p["surface_alt"],
-        darkcolor=border,
-        padding=(14, 7),
-        focuscolor=p["accent_soft"],
-    )
-    style.map(
-        "TNotebook.Tab",
-        background=[
-            ("selected", surface),
-            ("active", "!selected", p["surface_hover"]),
-        ],
-        foreground=[
-            ("selected", accent),
-            ("active", "!selected", fg),
-        ],
-        lightcolor=[("selected", surface)],
-        bordercolor=[("selected", border_strong)],
-    )
-
-    # Treeview & Headings
-    row_height = max(24, fonts["body"].metrics("linespace") + 11)
-    style.configure(
-        "Treeview",
-        rowheight=row_height,
-        fieldbackground=surface,
-        background=surface,
-        foreground=fg,
-        bordercolor=border,
-        lightcolor=surface,
-        darkcolor=border,
-        borderwidth=1,
-        relief="solid",
-    )
-    style.map(
-        "Treeview",
-        background=[("selected", p["tree_select_bg"])],
-        foreground=[("selected", p["tree_select_fg"])],
-    )
-    style.configure(
-        "Treeview.Heading",
-        font=fonts["section_sm"],
-        background=p["surface_alt"],
-        foreground=fg_secondary,
-        bordercolor=border,
-        lightcolor=p["surface_alt"],
-        darkcolor=border,
-        padding=(9, 6),
-        relief="flat",
-    )
-    style.map(
-        "Treeview.Heading",
-        background=[
-            ("pressed", p["surface_active"]),
-            ("active", p["surface_hover"]),
-        ],
-        foreground=[("active", fg)],
-    )
-
-    # Typography labels
-    style.configure("AppTitle.TLabel", font=fonts["title"], foreground=fg, background=bg)
-    style.configure("SidebarTitle.TLabel", font=fonts["title"], foreground=p["accent_dark"], background=bg)
-    style.configure("SectionLabel.TLabel", font=fonts["section"], foreground=fg_secondary, background=bg)
+    for name in ("TButton", "TMenubutton", "Compact.TButton", "Accent.TButton", "Disclosure.TButton"):
+        primary = name == "Accent.TButton"
+        disclosure = name == "Disclosure.TButton"
+        style.configure(name, font=fonts["section"] if primary else fonts["body"],
+                        background=p["accent"] if primary else bg if disclosure else p["surface_alt"],
+                        foreground=p["on_accent"] if primary else fg, borderwidth=0, relief="flat",
+                        padding=(0, 5) if disclosure else (10, 5),
+                        anchor="w" if disclosure else "center", arrowcolor=fg, focusthickness=1,
+                        focuscolor=p["on_accent"] if primary else p["accent"])
+        style.map(name, background=[("disabled", p["disabled_bg"]),
+                  ("pressed", p["accent_pressed"] if primary else p["surface_active"]),
+                  ("active", p["accent_hover"] if primary else p["surface_hover"])],
+                  foreground=[("disabled", p["disabled_fg"]),
+                              ("!disabled", p["on_accent"] if primary else fg)])
+    for name in ("TCheckbutton", "TRadiobutton"):
+        style.configure(name, padding=(0, 3), indicatorbackground=p["surface"],
+                        indicatorforeground=fg, upperbordercolor=p["border"],
+                        lowerbordercolor=p["border"], background=bg)
+        style.map(name, foreground=[("disabled", p["disabled_fg"])],
+                  background=[("active", bg)], indicatorbackground=[("disabled", p["disabled_bg"]),
+                  ("selected", p["accent"]), ("active", p["surface_hover"])],
+                  indicatorforeground=[("disabled", p["disabled_fg"]), ("selected", p["on_accent"])])
+    style.configure("TNotebook", borderwidth=0, tabmargins=0)
+    style.configure("TNotebook.Tab", padding=(10, 6), background=p["surface_alt"], borderwidth=0)
+    style.map("TNotebook.Tab", background=[("selected", p["accent_soft"]), ("active", p["surface_hover"])],
+              foreground=[("selected", p["accent_dark"]), ("!selected", p["muted"])])
+    style.configure("Treeview", rowheight=fonts["body"].metrics("linespace") + 8,
+                    background=p["surface"], fieldbackground=p["surface"], borderwidth=0)
+    style.map("Treeview", background=[("selected", p["tree_select_bg"])],
+              foreground=[("selected", p["tree_select_fg"])])
+    style.configure("Treeview.Heading", font=fonts["section"], padding=(6, 5),
+                    background=p["surface_alt"], borderwidth=0, relief="flat")
+    style.map("Treeview.Heading", background=[("active", p["surface_hover"])])
+    for name in ("AppTitle.TLabel", "SidebarTitle.TLabel"):
+        style.configure(name, font=fonts["title"], foreground=fg)
+    style.configure("SectionLabel.TLabel", font=fonts["section"], foreground=fg)
     for name in ("Muted.TLabel", "Hint.TLabel", "Status.TLabel"):
-        style.configure(name, font=fonts["small"], foreground=muted, background=bg)
-    style.configure("Status.TLabel", padding=(4, 2))
-
-    # Cards & Nested Labelframes: clear hierarchy between primary and nested sections
-    style.configure(
-        "Card.TLabelframe",
-        background=bg,
-        bordercolor=border,
-        lightcolor=border,
-        darkcolor=border,
-        borderwidth=1,
-        relief="solid",
-        padding=(11, 9, 11, 11),
-    )
-    style.configure(
-        "Card.TLabelframe.Label",
-        font=fonts["section"],
-        background=bg,
-        foreground=p["accent_dark"],
-        padding=(6, 0),
-    )
-
-    style.configure(
-        "Inner.TLabelframe",
-        background=bg,
-        bordercolor=border_subtle,
-        lightcolor=border_subtle,
-        darkcolor=border_subtle,
-        borderwidth=1,
-        relief="solid",
-        padding=(9, 7, 9, 9),
-    )
-    style.configure(
-        "Inner.TLabelframe.Label",
-        font=fonts["section_sm"],
-        background=bg,
-        foreground=fg_secondary,
-        padding=(4, 0),
-    )
-
-    # Disclosure / Collapsible section header button
-    style.configure(
-        "Disclosure.TButton",
-        anchor="w",
-        padding=(10, 6),
-        relief="flat",
-        borderwidth=0,
-        background=p["disclosure_bg"],
-        foreground=fg_secondary,
-        font=fonts["section_sm"],
-        focuscolor=p["accent_soft"],
-    )
-    style.map(
-        "Disclosure.TButton",
-        background=[
-            ("disabled", p["disabled_bg"]),
-            ("pressed", "!disabled", p["surface_active"]),
-            ("active", "!disabled", p["disclosure_hover"]),
-        ],
-        foreground=[
-            ("disabled", p["disabled_fg"]),
-            ("active", "!disabled", accent),
-        ],
-    )
-
-    # Scrollbars: slim, flat, subtle thumb
-    for orientation in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
-        style.configure(
-            orientation,
-            background=p["scroll_thumb"],
-            troughcolor=p["trough"],
-            bordercolor=p["trough"],
-            lightcolor=p["scroll_thumb"],
-            darkcolor=p["scroll_thumb"],
-            arrowcolor=muted,
-            gripcount=0,
-            relief="flat",
-            borderwidth=0,
-            width=11,
-        )
-        style.map(
-            orientation,
-            background=[
-                ("disabled", p["trough"]),
-                ("pressed", p["scroll_pressed"]),
-                ("active", p["scroll_hover"]),
-            ],
-            arrowcolor=[
-                ("disabled", p["trough"]),
-                ("active", fg),
-            ],
-        )
-
-    # Separators, Panedwindow, Progressbar, Scale
-    style.configure("TSeparator", background=border_subtle)
+        style.configure(name, font=fonts["small"], foreground=p["muted"])
+    for name in ("TLabelframe", "Card.TLabelframe", "Inner.TLabelframe"):
+        style.configure(name, borderwidth=0, relief="flat", padding=(0, 8, 0, 8))
+        style.configure(name + ".Label", font=fonts["section"], foreground=fg, padding=0)
+    for name in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
+        style.configure(name, background=p["scroll_thumb"], troughcolor=p["trough"],
+                        bordercolor=p["trough"], lightcolor=p["scroll_thumb"], darkcolor=p["scroll_thumb"],
+                        arrowcolor=p["muted"], gripcount=0, relief="flat", borderwidth=0, width=11)
+        style.map(name, background=[("active", p["scroll_hover"]), ("pressed", p["scroll_pressed"])])
+    style.configure("TSeparator", background=p["border_subtle"])
     style.configure("TPanedwindow", background=bg)
-    style.configure("Sash", sashthickness=6, gripcount=0, background=border_subtle)
+    style.configure("Sash", sashthickness=6, gripcount=0, background=bg)
+    for name in ("Horizontal.TProgressbar", "Vertical.TProgressbar", "TScale"):
+        style.configure(name, background=p["accent"], troughcolor=p["trough"],
+                        borderwidth=0, lightcolor=p["accent"], darkcolor=p["accent"])
 
-    for orientation in ("Horizontal.TProgressbar", "Vertical.TProgressbar"):
-        style.configure(
-            orientation,
-            background=accent,
-            troughcolor=p["trough"],
-            bordercolor=border_subtle,
-            lightcolor=accent,
-            darkcolor=accent,
-            thickness=8,
-        )
 
-    style.configure(
-        "TScale",
-        background=accent,
-        troughcolor=p["trough"],
-        bordercolor=border_strong,
-        lightcolor=accent,
-        darkcolor=accent,
-        gripcount=0,
-    )
+def style_toolbar(toolbar):
+    """Style Matplotlib's native Tk chrome without touching its figure."""
+    p = configure_theme(toolbar._root())["palette"]
+    def visit(widget):
+        options = widget.keys()
+        values = {key: value for key, value in dict(background=p["bg"], foreground=p["fg"],
+                  activebackground=p["surface_hover"], activeforeground=p["fg"],
+                  selectcolor=p["surface_active"], relief="flat", borderwidth=0).items() if key in options}
+        if values:
+            widget.configure(**values)
+        for child in widget.winfo_children():
+            visit(child)
+        if getattr(widget, "_image_file", None):
+            toolbar._set_image_for_button(widget)
+    visit(toolbar)
+
+
+def set_tooltip(widget, chinese, english):
+    """Offer optional field help on hover or keyboard focus, with no animation."""
+    state = {"after": None, "window": None}
+    def hide(_event=None):
+        if state["after"]:
+            widget.after_cancel(state["after"])
+            state["after"] = None
+        if state["window"]:
+            state["window"].destroy()
+            state["window"] = None
+    def show():
+        state["after"] = None
+        if not widget.winfo_exists():
+            return
+        window = state["window"] = tk.Toplevel(widget)
+        window.wm_overrideredirect(True)
+        window.geometry(f"+{widget.winfo_rootx()}+{widget.winfo_rooty()+widget.winfo_height()+4}")
+        ttk.Label(window, text=ui_text(widget._root(), chinese, english),
+                  padding=8, wraplength=320).pack()
+    def schedule(_event=None):
+        hide()
+        state["after"] = widget.after(600, show)
+    for event in ("<Enter>", "<FocusIn>"):
+        widget.bind(event, schedule, add="+")
+    for event in ("<Leave>", "<FocusOut>", "<ButtonPress>", "<Destroy>"):
+        widget.bind(event, hide, add="+")
 
 
 def configure_theme(root, mode=None):
@@ -581,16 +194,16 @@ def configure_theme(root, mode=None):
     family, cjk = gui_font_family(root)
     configure_plot_fonts()
     fonts = {}
+    # Three UI sizes: 9/10/12 pt (12/13/16 px at 96 DPI); never below 12 device px.
+    from math import ceil
+    minimum = ceil(12 / float(root.tk.call("tk", "scaling")))
+    small, body, title = max(minimum, 9), max(minimum, 10), max(minimum, 12)
     font_specs = (
-        ("body", GUI_FONT_SIZE, "normal"),
-        ("small", max(8, GUI_FONT_SIZE - 1), "normal"),
-        ("section_sm", max(9, GUI_FONT_SIZE - 1), "bold"),
-        ("section", GUI_FONT_SIZE, "bold"),
-        ("title", GUI_FONT_SIZE + 2, "bold"),
-        ("guide_h1", GUI_FONT_SIZE + 5, "bold"),
-        ("guide_h2", GUI_FONT_SIZE + 2, "bold"),
-        ("guide_h3", GUI_FONT_SIZE + 1, "bold"),
-        ("mono", max(9, GUI_FONT_SIZE - 1), "normal"),
+        ("body", body, "normal"), ("small", small, "normal"),
+        ("section_sm", body, "bold"), ("section", body, "bold"),
+        ("title", title, "bold"), ("guide_h1", title, "bold"),
+        ("guide_h2", body, "bold"), ("guide_h3", body, "bold"),
+        ("mono", body, "normal"),
     )
     for name, size, weight in font_specs:
         font_family = "TkFixedFont" if name == "mono" else family
@@ -603,8 +216,8 @@ def configure_theme(root, mode=None):
     for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkTooltipFont",
                  "TkCaptionFont", "TkSmallCaptionFont", "TkIconFont"):
         # nametofont(root=...) is not available in Python 3.9.
-        tkfont.Font(root=root, name=name, exists=True).configure(family=family, size=GUI_FONT_SIZE)
-    tkfont.Font(root=root, name="TkFixedFont", exists=True).configure(size=GUI_FONT_SIZE)
+        tkfont.Font(root=root, name=name, exists=True).configure(family=family, size=body)
+    tkfont.Font(root=root, name="TkFixedFont", exists=True).configure(size=body)
 
     style = ttk.Style(root)
     if "clam" in style.theme_names():
@@ -704,7 +317,7 @@ class FormLayout:
             self.parent.columnconfigure(col, weight=0, minsize=0, uniform="")
         self.parent.columnconfigure(0 if stacked else 1, weight=1)
         if not stacked:
-            self.parent.columnconfigure(0, minsize=min(label_width + 12, int(width * .44)))
+            self.parent.columnconfigure(0, minsize=int(width * .32))
         y = 0
         for row in self.rows:
             if len(row) == 1:
@@ -721,7 +334,7 @@ class FormLayout:
                 y += 1
             else:
                 label, control = row[:2]
-                label.configure(wraplength=width if stacked else max(70, int(width * .42)))
+                label.configure(wraplength=width if stacked else max(50, int(width * .32) - 10))
                 label.grid(
                     row=y,
                     column=0,
@@ -751,7 +364,7 @@ class CollapsibleSection(ttk.Frame):
         self.button = ttk.Button(self, style="Disclosure.TButton", command=self.toggle)
         self.button.grid(row=0, column=0, sticky="ew")
         self._divider = ttk.Separator(self, orient="horizontal")
-        self.body = ttk.Frame(self, padding=(8, 6, 4, 6))
+        self.body = ttk.Frame(self, padding=(0, 6, 0, 6))
         self._sync()
 
     def _sync(self):

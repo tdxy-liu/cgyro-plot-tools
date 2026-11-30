@@ -22,15 +22,15 @@ try:
     from cgyro_ui_language import get_language, LocalizedCombobox
     from cgyro_fonts import interface_plot_font_family
     from cgyro_fullt_style import FULLT_COLOR_SCALES
-    from cgyro_ui_common import (configure_theme, ui_text, FormLayout,
-                                 CollapsibleSection, bind_local_scroll, show_interface_guide)
+    from cgyro_ui_common import (configure_theme, ui_text, FormLayout, THEMES,
+                                 CollapsibleSection, bind_local_scroll, show_interface_guide, set_tooltip, style_toolbar)
 except ImportError:
     from .cgyro_io import write_json_atomic
     from .cgyro_ui_language import get_language, LocalizedCombobox
     from .cgyro_fonts import interface_plot_font_family
     from .cgyro_fullt_style import FULLT_COLOR_SCALES
-    from .cgyro_ui_common import (configure_theme, ui_text, FormLayout,
-                                  CollapsibleSection, bind_local_scroll, show_interface_guide)
+    from .cgyro_ui_common import (configure_theme, ui_text, FormLayout, THEMES,
+                                  CollapsibleSection, bind_local_scroll, show_interface_guide, set_tooltip, style_toolbar)
 
 try:
     from cgyro_comparison_bootstrap import (
@@ -468,7 +468,7 @@ class CgyroUiMixin:
         case_word = "case" if count == 1 else "cases"
         summary = self._ui_text(f"已加载 {count} 个算例", f"{count} {case_word} loaded")
         if selected:
-            summary += self._ui_text(f" · 已选择 {selected} 个", f" | {selected} selected")
+            summary += self._ui_text(f"，已选择 {selected} 个", f" | {selected} selected")
 
         plot_var = getattr(self, "plot_type_var", None)
         plot_name = str(plot_var.get()).strip() if plot_var is not None else ""
@@ -521,7 +521,7 @@ class CgyroUiMixin:
         self.lock_case_selection_check = ttk.Checkbutton(cases, text=tr("锁定选择", "Lock selection"),
                     variable=self.lock_case_selection_var, command=self._on_lock_case_selection_toggle)
         self.lock_case_selection_check.grid(row=1, column=0, sticky="w", pady=3)
-        ttk.Label(cases, text=tr("未选择时绘制全部算例", "No selection uses all cases"), style="Hint.TLabel").grid(row=2, column=0, sticky="w")
+        set_tooltip(self.case_listbox, "未选择时绘制全部算例；Ctrl / Shift 多选。", "No selection plots all cases. Ctrl / Shift selects multiple cases.")
         buttons = ttk.Frame(cases)
         buttons.grid(row=3, column=0, sticky="ew", pady=(5, 0))
         for i in range(3):
@@ -553,7 +553,7 @@ class CgyroUiMixin:
         panel.bind("<Configure>", self._on_left_panel_configure)
         self.left_canvas.bind("<Configure>", self._on_left_canvas_configure)
 
-        diagnostic = ttk.LabelFrame(panel, text=tr("诊断与绘制对象", "Diagnostic and quantities"), style="Card.TLabelframe")
+        diagnostic = ttk.LabelFrame(panel, text=tr("绘图内容", "Diagnostic"), style="Card.TLabelframe")
         diagnostic.pack(fill="x", pady=(0, 10))
         self.plot_type_var = tk.StringVar(value="Frequency")
         self.plot_type_combo = LocalizedCombobox(diagnostic, textvariable=self.plot_type_var, width=16, state="readonly",
@@ -583,7 +583,7 @@ class CgyroUiMixin:
         result_header = ttk.Frame(right, padding=(0, 0, 0, 8))
         result_header.grid(row=0, column=0, sticky="ew")
         result_header.columnconfigure(0, weight=1)
-        ttk.Label(result_header, text=tr("查看结果", "Results"), style="SectionLabel.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(result_header, text=tr("结果", "Results"), style="SectionLabel.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Button(result_header, text=tr("导出数据…", "Export data…"), command=self.batch_export_current_plot_data).grid(row=0, column=1, padx=5)
         ttk.Button(result_header, text=tr("清空", "Clear"), command=self.clear_plot).grid(row=0, column=2)
         self.fig = plt.Figure(figsize=(5, 4), dpi=100)
@@ -592,9 +592,8 @@ class CgyroUiMixin:
         self._empty_plot_labels = []
         family = interface_plot_font_family()
         for y, size, chinese, english in (
-                (.54, 16, "添加算例开始绘图", "Add cases to begin"),
-                (.45, 10, "选择诊断，设置时间区间，然后绘制。", "Choose a diagnostic, set a time window, then Plot.")):
-            artist = self.ax.text(.5, y, tr(chinese, english), ha="center", color="#536176",
+                (.5, 12, "添加算例开始绘图", "Add cases to begin"),):
+            artist = self.ax.text(.5, y, tr(chinese, english), ha="center", color=THEMES["light"]["muted"],
                                   fontsize=size, fontfamily=family, transform=self.ax.transAxes)
             self._empty_plot_labels.append((artist, chinese, english))
         self.canvas = FigureCanvasTkAgg(self.fig, master=right)
@@ -604,6 +603,7 @@ class CgyroUiMixin:
         toolbar_frame.grid(row=2, column=0, sticky="ew", pady=(5, 0))
         self.toolbar = NavigationToolbar2Tk(self.canvas, toolbar_frame, pack_toolbar=False)
         self.toolbar.pack(side="left", fill="x", expand=True)
+        style_toolbar(self.toolbar)
         self.anim_controls_frame = ttk.Frame(right)
         self.anim_controls_frame.grid(row=3, column=0, sticky="ew", pady=(3, 0))
         ttk.Label(self.anim_controls_frame, text=tr("动画 / 分页", "Animation / pages"), style="Hint.TLabel").pack(side="left", padx=(0, 10))
@@ -629,8 +629,7 @@ class CgyroUiMixin:
         display = CollapsibleSection(self.time_section, tr("坐标与显示设置", "Axes and display settings"))
         display.pack(fill="x", pady=(5, 0))
         ttk.Button(display.body, text=tr("坐标范围…", "Axis limits…"), command=self.open_axis_limits_dialog).pack(fill="x")
-        ttk.Label(display.body, text=tr("波动平均与归一化位于 Plot 菜单", "Fluctuation averaging and normalization: Plot menu"),
-                  style="Hint.TLabel", wraplength=240).pack(anchor="w", pady=(5, 0))
+        set_tooltip(display.button, "波动平均与归一化可在绘图菜单中设置。", "Set fluctuation averaging and normalization in the Plot menu.")
 
     def _sync_time_controls(self):
         if not hasattr(self, "_time_form"):
@@ -1009,13 +1008,6 @@ class CgyroUiMixin:
         content.grid(row=0, column=0, sticky=tk.NSEW)
         content.columnconfigure(1, weight=1)
 
-        ttk.Label(
-            content,
-            text="Choose how the application should reach GitHub for update checks and Git pull.",
-            style="Hint.TLabel",
-            wraplength=520,
-        ).grid(row=0, column=0, columnspan=3, sticky=tk.W, pady=(0, 10))
-
         mode_frame = ttk.LabelFrame(content, text="Connection mode", padding=8)
         mode_frame.grid(row=1, column=0, columnspan=3, sticky=tk.EW, pady=(0, 8))
         ttk.Radiobutton(
@@ -1046,16 +1038,12 @@ class CgyroUiMixin:
         ttk.Label(content, text="HTTP proxy URL:").grid(row=2, column=0, sticky=tk.W, pady=3)
         http_entry = ttk.Entry(content, textvariable=http_proxy_var, width=46)
         http_entry.grid(row=2, column=1, columnspan=2, sticky=tk.EW, pady=3)
-        ttk.Label(content, text="HTTP CONNECT; HTTPS certificate checks remain enabled.", style="Hint.TLabel").grid(
-            row=3, column=1, columnspan=2, sticky=tk.W
-        )
+
 
         ttk.Label(content, text="SOCKS5 URL:").grid(row=4, column=0, sticky=tk.W, pady=3)
         socks_entry = ttk.Entry(content, textvariable=socks_proxy_var, width=46)
         socks_entry.grid(row=4, column=1, columnspan=2, sticky=tk.EW, pady=3)
-        ttk.Label(content, text="Example: socks5h://127.0.0.1:1080", style="Hint.TLabel").grid(
-            row=5, column=1, columnspan=2, sticky=tk.W
-        )
+
 
         ssh_frame = ttk.LabelFrame(content, text="SSH relay", padding=8)
         ssh_frame.grid(row=6, column=0, columnspan=3, sticky=tk.EW, pady=(8, 8))
@@ -1594,7 +1582,7 @@ class CgyroUiMixin:
             relief=tk.FLAT,
             borderwidth=1,
             highlightthickness=1,
-            highlightcolor="#7aa2d6",
+            highlightcolor=configure_theme(self.root)["palette"]["accent"],
             cursor="arrow",
         )
         guide_text.grid(row=0, column=0, sticky=tk.NSEW)
@@ -1607,15 +1595,9 @@ class CgyroUiMixin:
         guide_text.configure(yscrollcommand=guide_scrollbar.set)
 
         try:
-            base_font = tkfont.nametofont("TkDefaultFont").copy()
-            fixed_font = tkfont.nametofont("TkFixedFont").copy()
-            heading1_font = base_font.copy()
-            heading1_font.configure(size=16, weight="bold")
-            heading2_font = base_font.copy()
-            heading2_font.configure(size=13, weight="bold")
-            heading3_font = base_font.copy()
-            heading3_font.configure(size=11, weight="bold")
-            fixed_font.configure(size=max(9, int(base_font.cget("size"))))
+            fonts = configure_theme(self.root)["fonts"]
+            base_font, fixed_font = fonts["body"], fonts["mono"]
+            heading1_font, heading2_font, heading3_font = fonts["guide_h1"], fonts["guide_h2"], fonts["guide_h3"]
             dialog._guide_fonts = (
                 base_font,
                 fixed_font,
@@ -1634,7 +1616,7 @@ class CgyroUiMixin:
                 "heading3", font=heading3_font, spacing1=10, spacing3=4
             )
             guide_text.tag_configure(
-                "code", font=fixed_font, background="#f2f4f7", lmargin1=18, lmargin2=18
+                "code", font=fixed_font, background=configure_theme(self.root)["palette"]["code_bg"], lmargin1=18, lmargin2=18
             )
         except tk.TclError:
             guide_text.tag_configure("heading1", spacing1=8, spacing3=10)
@@ -1643,8 +1625,8 @@ class CgyroUiMixin:
         guide_text.tag_configure("body", spacing1=1, spacing3=1)
         guide_text.tag_configure(
             "search_hit",
-            background="#ffe08a",
-            foreground="#1f2937",
+            background=configure_theme(self.root)["palette"]["warning_bg"],
+            foreground=configure_theme(self.root)["palette"]["warning_fg"],
         )
 
         self._user_guide_text = guide_text
