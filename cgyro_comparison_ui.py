@@ -482,10 +482,10 @@ class CgyroUiMixin:
         self._configure_ui_styles()
         tr = self._ui_text
         self.root.minsize(920, 640)
-        status = ttk.Frame(self.root, padding=(12, 6))
+        status = ttk.Frame(self.root, padding=(12, 8))
         status.pack(side=tk.BOTTOM, fill=tk.X)
         ttk.Label(status, textvariable=self.status_var, style="Status.TLabel").pack(anchor="w")
-        main = ttk.Frame(self.root, padding=(10, 8, 10, 0))
+        main = ttk.Frame(self.root, padding=(12, 8, 12, 0))
         main.pack(fill="both", expand=True)
         self._left_pane_min_width, self._right_pane_min_width = 320, 400
         self.main_pane = ttk.PanedWindow(main, orient="horizontal")
@@ -498,7 +498,7 @@ class CgyroUiMixin:
         left.rowconfigure(1, weight=1)
 
         self.case_section = cases = ttk.LabelFrame(left, text=tr("选择算例", "Select cases"), style="Card.TLabelframe")
-        cases.grid(row=0, column=0, sticky="ew", padx=(0, 8), pady=(0, 10))
+        cases.grid(row=0, column=0, sticky="ew", padx=(0, 8), pady=(0, 12))
         cases.columnconfigure(0, weight=1)
         list_frame = ttk.Frame(cases)
         list_frame.grid(row=0, column=0, sticky="ew")
@@ -520,10 +520,10 @@ class CgyroUiMixin:
             self.case_listbox.bind(event, callback)
         self.lock_case_selection_check = ttk.Checkbutton(cases, text=tr("锁定选择", "Lock selection"),
                     variable=self.lock_case_selection_var, command=self._on_lock_case_selection_toggle)
-        self.lock_case_selection_check.grid(row=1, column=0, sticky="w", pady=3)
+        self.lock_case_selection_check.grid(row=1, column=0, sticky="w", pady=4)
         set_tooltip(self.case_listbox, "未选择时绘制全部算例；Ctrl / Shift 多选。", "No selection plots all cases. Ctrl / Shift selects multiple cases.")
         buttons = ttk.Frame(cases)
-        buttons.grid(row=3, column=0, sticky="ew", pady=(5, 0))
+        buttons.grid(row=3, column=0, sticky="ew", pady=(4, 0))
         for i in range(3):
             buttons.columnconfigure(i, weight=1, uniform="case")
         ttk.Button(buttons, text=tr("添加…", "Add…"), command=self.add_case_single).grid(row=0, column=0, sticky="ew", padx=(0, 4))
@@ -554,11 +554,11 @@ class CgyroUiMixin:
         self.left_canvas.bind("<Configure>", self._on_left_canvas_configure)
 
         diagnostic = ttk.LabelFrame(panel, text=tr("绘图内容", "Diagnostic"), style="Card.TLabelframe")
-        diagnostic.pack(fill="x", pady=(0, 10))
+        diagnostic.pack(fill="x", pady=(0, 12))
         self.plot_type_var = tk.StringVar(value="Frequency")
         self.plot_type_combo = LocalizedCombobox(diagnostic, textvariable=self.plot_type_var, width=16, state="readonly",
                     values=["Frequency", "Growth Rate", "Flux", "Fluctuation 1D", "Fluctuation 2D", "Energy balance", "Zonal ExB Shearing Rate", "Others"])
-        self.plot_type_combo.pack(fill="x", pady=(0, 6))
+        self.plot_type_combo.pack(fill="x", pady=(0, 8))
         self.plot_type_combo.bind("<<ComboboxSelected>>", self.update_options)
         self.options_frame = ttk.Frame(diagnostic)
         self.options_frame.pack(fill="x")
@@ -576,7 +576,7 @@ class CgyroUiMixin:
         self.plot_button = ttk.Button(footer, text=tr("绘制", "Plot"), style="Accent.TButton", command=self.plot_comparison)
         self.plot_button.pack(fill="x")
 
-        self.right_panel = right = ttk.Frame(self.main_pane, padding=(10, 0, 0, 0))
+        self.right_panel = right = ttk.Frame(self.main_pane, padding=(16, 0, 0, 0))
         self.main_pane.add(right, weight=1)
         right.columnconfigure(0, weight=1)
         right.rowconfigure(1, weight=1)
@@ -584,7 +584,7 @@ class CgyroUiMixin:
         result_header.grid(row=0, column=0, sticky="ew")
         result_header.columnconfigure(0, weight=1)
         ttk.Label(result_header, text=tr("结果", "Results"), style="SectionLabel.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Button(result_header, text=tr("导出数据…", "Export data…"), command=self.batch_export_current_plot_data).grid(row=0, column=1, padx=5)
+        ttk.Button(result_header, text=tr("导出数据…", "Export data…"), command=self.batch_export_current_plot_data).grid(row=0, column=1, padx=4)
         ttk.Button(result_header, text=tr("清空", "Clear"), command=self.clear_plot).grid(row=0, column=2)
         self.fig = plt.Figure(figsize=(5, 4), dpi=100)
         self.ax = self.fig.add_subplot(111)
@@ -600,13 +600,13 @@ class CgyroUiMixin:
         self.canvas.get_tk_widget().grid(row=1, column=0, sticky="nsew")
         self.canvas.draw_idle()
         toolbar_frame = ttk.Frame(right)
-        toolbar_frame.grid(row=2, column=0, sticky="ew", pady=(5, 0))
+        toolbar_frame.grid(row=2, column=0, sticky="ew", pady=(4, 0))
         self.toolbar = NavigationToolbar2Tk(self.canvas, toolbar_frame, pack_toolbar=False)
         self.toolbar.pack(side="left", fill="x", expand=True)
         style_toolbar(self.toolbar)
         self.anim_controls_frame = ttk.Frame(right)
-        self.anim_controls_frame.grid(row=3, column=0, sticky="ew", pady=(3, 0))
-        ttk.Label(self.anim_controls_frame, text=tr("动画 / 分页", "Animation / pages"), style="Hint.TLabel").pack(side="left", padx=(0, 10))
+        self.anim_controls_frame.grid(row=3, column=0, sticky="ew", pady=(4, 0))
+        ttk.Label(self.anim_controls_frame, text=tr("动画 / 分页", "Animation / pages"), style="Hint.TLabel").pack(side="left", padx=(0, 8))
         self.btn_prev = ttk.Button(self.anim_controls_frame, text="‹ Prev", command=self.prev_frame, state="disabled")
         self.btn_pause = ttk.Button(self.anim_controls_frame, text="Pause", command=self.toggle_pause, state="disabled")
         self.btn_next = ttk.Button(self.anim_controls_frame, text="Next ›", command=self.next_frame, state="disabled")
@@ -651,6 +651,23 @@ class CgyroUiMixin:
             rows.append((self.time_span_label, self.time_span_entry))
         rows.append(self.log_options_frame)
         self._time_form.set_rows(rows)
+        self._reflow_log_options()
+
+    def _reflow_log_options(self, _event=None):
+        frame = self.log_options_frame
+        if frame.winfo_width() <= 1:
+            return
+        checks = [widget for widget in (self.log_x_check, self.log_y_check)
+                  if widget.winfo_manager()]
+        required = sum(widget.winfo_reqwidth() for widget in checks)
+        required += 8 * len(checks) + self.clear_time_button.winfo_reqwidth()
+        stacked = required > frame.winfo_width()
+        row = 1 if stacked else 0
+        if int(self.clear_time_button.grid_info()['row']) == row:
+            return
+        self.clear_time_button.grid_configure(
+            row=row, column=0 if stacked else 2, columnspan=3 if stacked else 1,
+            padx=(0 if stacked else 8, 0), pady=(4 if stacked else 0, 0))
 
     def _reflow_diagnostic_forms(self):
         # Each complete field gets a stable row; narrow sidebars stack labels.
@@ -1721,7 +1738,7 @@ class CgyroUiMixin:
 
         self.log_y_var = tk.BooleanVar(value=False)
         self.log_y_check = ttk.Checkbutton(self.log_options_frame, text="Log Y", variable=self.log_y_var)
-        self.log_y_check.grid(row=0, column=1, sticky=tk.W, padx=(6, 0))
+        self.log_y_check.grid(row=0, column=1, sticky=tk.W, padx=(8, 0))
 
         self.clear_time_button = ttk.Button(
             self.log_options_frame,
@@ -1729,7 +1746,12 @@ class CgyroUiMixin:
             width=0,  # Size from the translated label, including native button padding.
             command=self.clear_time_range,
         )
-        self.clear_time_button.grid(row=0, column=2, padx=(6, 0), sticky=tk.E)
+        self.clear_time_button.grid(row=0, column=2, padx=(8, 0), sticky=tk.E)
+        self.log_options_frame.bind('<Configure>', self._reflow_log_options, add='+')
+        for widget in (self.log_x_check, self.log_y_check, self.clear_time_button):
+            widget.bind('<Configure>', self._reflow_log_options, add='+')
+            widget.bind('<Map>', self._reflow_log_options, add='+')
+            widget.bind('<Unmap>', self._reflow_log_options, add='+')
 
         # Separator
 

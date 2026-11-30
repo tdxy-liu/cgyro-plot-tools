@@ -20,7 +20,7 @@ class GuiWorkflowTests(unittest.TestCase):
                 for code in ('en', 'zh', 'en'):
                     language.variable.set(code)
                     language.apply()
-                    for width in (320, 410, 540):
+                    for width in (320, 410, 540, 320):
                         app.main_pane.sashpos(0, width)
                         app.root.update_idletasks()
                         button = app.clear_time_button
@@ -75,7 +75,8 @@ class GuiWorkflowTests(unittest.TestCase):
                 scale = float(app.root.tk.call('tk', 'scaling'))
                 sizes = {font.cget('size') for font in app.root._cgyro_theme['fonts'].values()}
                 self.assertLessEqual(len(sizes), 3)
-                self.assertGreaterEqual(min(sizes) * scale, 12)
+                pixels = {-size if size < 0 else size * scale for size in sizes}
+                self.assertGreaterEqual(min(pixels), 12)
 
     def test_fullt_plot_button_keeps_grid_on_saved_modes_after_zoom(self):
         from matplotlib.collections import LineCollection
@@ -235,7 +236,8 @@ class GuiWorkflowTests(unittest.TestCase):
         for kind in ("main", "trace"):
             with self.subTest(kind=kind), self.app(kind) as app:
                 lang = get_language(app.root)
-                self.assertEqual(tkfont.Font(root=app.root, name="TkDefaultFont", exists=True).cget("size"), 10)
+                self.assertEqual(tkfont.Font(root=app.root, name="TkDefaultFont", exists=True).cget("size"),
+                                 app.root._cgyro_theme['fonts']['body'].cget('size'))
                 if kind == "main":
                     app.plot_type_var.set("Fluctuation 1D")
                     app.energy_balance_transfer_color_max_var.set("0.002")

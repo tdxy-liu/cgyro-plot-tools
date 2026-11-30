@@ -81,8 +81,8 @@ class FullTTraceApp:
         self.root.bind("<Control-o>", lambda _e: self.load_session())
         self.root.bind("<Control-s>", lambda _e: self.save_session())
         self.status = tk.StringVar(value=tr("就绪", "Ready"))
-        ttk.Label(self.root, textvariable=self.status, style="Status.TLabel", padding=(12, 7)).pack(side="bottom", fill="x")
-        body = ttk.Frame(self.root, padding=(10, 8, 10, 0))
+        ttk.Label(self.root, textvariable=self.status, style="Status.TLabel", padding=(12, 8)).pack(side="bottom", fill="x")
+        body = ttk.Frame(self.root, padding=(12, 8, 12, 0))
         body.pack(fill="both", expand=True)
         self.main_pane = ttk.PanedWindow(body, orient="horizontal")
         self.main_pane.pack(fill="both", expand=True)
@@ -91,7 +91,7 @@ class FullTTraceApp:
         left.columnconfigure(0, weight=1)
         left.rowconfigure(1, weight=1)
         case_frame = ttk.LabelFrame(left, text=tr("选择算例", "Select cases"), style="Card.TLabelframe")
-        case_frame.grid(row=0, column=0, sticky="ew", pady=(0, 10), padx=(0, 8))
+        case_frame.grid(row=0, column=0, sticky="ew", pady=(0, 12), padx=(0, 8))
         case_frame.columnconfigure(0, weight=1)
         self.case_list = tk.Listbox(case_frame, height=4, width=12, selectmode="extended",
                                     exportselection=False, relief="flat", activestyle="none")
@@ -101,8 +101,8 @@ class FullTTraceApp:
         xbar = ttk.Scrollbar(case_frame, orient="horizontal", command=self.case_list.xview)
         xbar.grid(row=1, column=0, columnspan=2, sticky="ew")
         self.case_list.configure(yscrollcommand=ybar.set, xscrollcommand=xbar.set)
-        self._button(case_frame, tr("添加算例…", "Add case…"), self.add_case).grid(row=2, column=0, sticky="ew", pady=(6, 0), padx=(0, 5))
-        self._button(case_frame, tr("移除", "Remove"), self.remove_cases).grid(row=2, column=1, sticky="ew", pady=(6, 0))
+        self._button(case_frame, tr("添加算例…", "Add case…"), self.add_case).grid(row=2, column=0, sticky="ew", pady=(8, 0), padx=(0, 4))
+        self._button(case_frame, tr("移除", "Remove"), self.remove_cases).grid(row=2, column=1, sticky="ew", pady=(8, 0))
         set_tooltip(self.case_list, "未选择时追踪全部算例；Ctrl / Shift 多选。", "No selection traces all cases. Ctrl / Shift selects multiple cases.")
 
         self.option_tabs = tabs = ttk.Notebook(left)
@@ -115,11 +115,11 @@ class FullTTraceApp:
         def group(parent, title, collapsed=False):
             if collapsed:
                 section = CollapsibleSection(parent, title)
-                section.pack(fill="x", pady=(3, 7))
+                section.pack(fill="x", pady=(4, 8))
                 frame = section.body
             else:
                 frame = ttk.LabelFrame(parent, text=title, style="Card.TLabelframe")
-                frame.pack(fill="x", pady=(0, 10))
+                frame.pack(fill="x", pady=(0, 12))
             self._forms.append(FormLayout(frame))
             return frame
 
@@ -179,11 +179,11 @@ class FullTTraceApp:
         self.run_button.configure(style="Accent.TButton")
         self.run_button.grid(row=0, column=0, sticky="ew")
         self.cancel_button = ttk.Button(actions, text=tr("取消", "Cancel"), command=self.cancel.set, state="disabled")
-        self.cancel_button.grid(row=0, column=1, padx=(5, 0))
+        self.cancel_button.grid(row=0, column=1, padx=(4, 0))
         self.apply_button = self._button(actions, tr("应用出图样式", "Apply figure style"), self.redraw)
-        self.apply_button.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(5, 0))
+        self.apply_button.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(4, 0))
 
-        self.right_panel = right = ttk.Frame(self.main_pane, padding=(10, 0, 0, 0))
+        self.right_panel = right = ttk.Frame(self.main_pane, padding=(16, 0, 0, 0))
         self.main_pane.add(right, weight=1)
         right.rowconfigure(1, weight=1)
         right.columnconfigure(0, weight=1)
@@ -240,7 +240,7 @@ class FullTTraceApp:
         export_settings.grid(row=0, column=0, sticky="ew", padx=(0, 12))
         export_settings.body.columnconfigure(0, weight=1)
         ttk.Entry(export_settings.body, textvariable=self.output_var, width=12).grid(row=0, column=0, sticky="ew")
-        ttk.Button(export_settings.body, text="…", width=3, command=self.choose_output).grid(row=0, column=1, padx=(5, 0))
+        ttk.Button(export_settings.body, text="…", width=3, command=self.choose_output).grid(row=0, column=1, padx=(4, 0))
         ttk.Checkbutton(export_settings.body, text=tr("同时导出 TIFF", "Include TIFF"), variable=self.tiff_var).grid(row=1, column=0, columnspan=2, sticky="w")
         self.export_button = self._button(export, tr("导出…", "Export…"), self.export)
         set_tooltip(self.export_button, "导出 PDF、SVG、PNG 和追踪数据。", "Export PDF, SVG, PNG and trace data.")
@@ -318,7 +318,7 @@ class FullTTraceApp:
         bar = ttk.Scrollbar(shell, command=canvas.yview)
         bar.grid(row=0, column=1, sticky="ns")
         canvas.configure(yscrollcommand=bar.set)
-        frame = ttk.Frame(canvas, padding=10)
+        frame = ttk.Frame(canvas, padding=8)
         item = canvas.create_window(0, 0, window=frame, anchor="nw")
         def resize_content(_event):
             canvas.configure(scrollregion=canvas.bbox("all"))

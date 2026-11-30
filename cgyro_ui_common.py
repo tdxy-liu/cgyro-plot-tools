@@ -8,10 +8,12 @@ from tkinter import font as tkfont, ttk
 
 try:
     from cgyro_ui_language import get_language
-    from cgyro_fonts import GUI_FONT_SIZE, gui_font_family, configure_plot_fonts
+    from cgyro_fonts import gui_font_family, configure_plot_fonts
+    from cgyro_ui_paper import paper_palette, install_surfaces
 except ImportError:
     from .cgyro_ui_language import get_language
-    from .cgyro_fonts import GUI_FONT_SIZE, gui_font_family, configure_plot_fonts
+    from .cgyro_fonts import gui_font_family, configure_plot_fonts
+    from .cgyro_ui_paper import paper_palette, install_surfaces
 
 
 # Radix steps: 1/2 surfaces, 3/4/5 controls, 6/7/8 borders, 9/10 accent,
@@ -38,7 +40,7 @@ def _palette(mode):
                 error=scales["red"][10], on_accent="#ffffff")
 
 
-THEMES = {mode: _palette(mode) for mode in ("light", "dark")}
+THEMES = {"light": paper_palette(), "dark": _palette("dark")}
 
 
 def _resolve_theme_mode(mode=None):
@@ -53,7 +55,7 @@ def _apply_palette(root, style, fonts, p):
     for kind in ("Listbox", "Text", "Menu", "TCombobox*Listbox"):
         for key, value in dict(background=p["surface"], foreground=fg,
                                selectBackground=p["select_bg"], selectForeground=p["select_fg"],
-                               highlightBackground=p["border"], highlightColor=p["accent"],
+                               highlightBackground=p["border"], highlightColor=p["fg"],
                                borderWidth=0, relief="flat").items():
             root.option_add("*" + kind + "." + key, value)
     root.option_add("*Listbox.activestyle", "none")
@@ -64,46 +66,46 @@ def _apply_palette(root, style, fonts, p):
                     bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"],
                     fieldbackground=p["surface"], troughcolor=p["trough"],
                     selectbackground=p["select_bg"], selectforeground=p["select_fg"],
-                    focuscolor=p["accent"], borderwidth=1)
+                    focuscolor=fg, borderwidth=0)
     style.configure("TFrame", background=bg)
     style.configure("TLabel", background=bg, foreground=fg)
-    # Tk/ttk rasterizes borders to integer device pixels. Groups are borderless;
-    # interactive fields retain the minimum one-pixel outline and focus cue.
+    style.configure("Popover.TLabel", background=p.get('page', p['surface']), foreground=fg)
+    # Inline fields have no outer border. Their native surface draws a one-pixel
+    # bottom rule on keyboard focus; scientific figures are never themed.
     for name in ("TEntry", "TCombobox", "TSpinbox"):
-        style.configure(name, padding=(6, 4), borderwidth=1, relief="flat",
-                        fieldbackground=p["surface"], background=p["surface_alt"],
+        style.configure(name, padding=(8, 4), borderwidth=0, relief="flat",
+                        fieldbackground=p["surface"], background=bg, lightcolor=bg, darkcolor=bg,
                         arrowsize=12, arrowcolor=p["muted"], insertcolor=fg)
         style.map(name, foreground=[("disabled", p["disabled_fg"]), ("!disabled", fg)],
                   fieldbackground=[("disabled", p["disabled_bg"]), ("readonly", p["surface"])],
-                  bordercolor=[("focus", p["accent"]), ("active", p["border_strong"])],
-                  lightcolor=[("focus", p["accent"])], darkcolor=[("focus", p["accent"])])
+                  bordercolor=[("focus", p["border"])],
+                  lightcolor=[("focus", bg)], darkcolor=[("focus", bg)])
     style.configure("Placeholder.TEntry", foreground=p["placeholder"])
     for name in ("TButton", "TMenubutton", "Compact.TButton", "Accent.TButton", "Disclosure.TButton"):
         primary = name == "Accent.TButton"
         disclosure = name == "Disclosure.TButton"
         style.configure(name, font=fonts["section"] if primary else fonts["body"],
-                        background=p["accent"] if primary else bg if disclosure else p["surface_alt"],
-                        foreground=p["on_accent"] if primary else fg, borderwidth=0, relief="flat",
-                        padding=(0, 5) if disclosure else (10, 5),
+                        background=p["surface_alt"] if primary else bg,
+                        foreground=fg, borderwidth=0, relief="flat",
+                        padding=(0, 4) if disclosure else (8, 4),
                         anchor="w" if disclosure else "center", arrowcolor=fg, focusthickness=1,
-                        focuscolor=p["on_accent"] if primary else p["accent"])
+                        focuscolor=fg)
         style.map(name, background=[("disabled", p["disabled_bg"]),
-                  ("pressed", p["accent_pressed"] if primary else p["surface_active"]),
-                  ("active", p["accent_hover"] if primary else p["surface_hover"])],
+                  ("pressed", p["surface_active"]), ("active", p["surface_hover"])],
                   foreground=[("disabled", p["disabled_fg"]),
-                              ("!disabled", p["on_accent"] if primary else fg)])
+                              ("!disabled", fg)])
     for name in ("TCheckbutton", "TRadiobutton"):
         style.configure(name, padding=(0, 3), indicatorbackground=p["surface"],
                         indicatorforeground=fg, upperbordercolor=p["border"],
                         lowerbordercolor=p["border"], background=bg)
         style.map(name, foreground=[("disabled", p["disabled_fg"])],
                   background=[("active", bg)], indicatorbackground=[("disabled", p["disabled_bg"]),
-                  ("selected", p["accent"]), ("active", p["surface_hover"])],
-                  indicatorforeground=[("disabled", p["disabled_fg"]), ("selected", p["on_accent"])])
+                  ("selected", p["surface_active"]), ("active", p["surface_hover"])],
+                  indicatorforeground=[("disabled", p["disabled_fg"]), ("selected", fg)])
     style.configure("TNotebook", borderwidth=0, tabmargins=0)
-    style.configure("TNotebook.Tab", padding=(10, 6), background=p["surface_alt"], borderwidth=0)
+    style.configure("TNotebook.Tab", padding=(8, 4), background=bg, borderwidth=0)
     style.map("TNotebook.Tab", background=[("selected", p["accent_soft"]), ("active", p["surface_hover"])],
-              foreground=[("selected", p["accent_dark"]), ("!selected", p["muted"])])
+              foreground=[("selected", fg), ("!selected", p["muted"])])
     style.configure("Treeview", rowheight=fonts["body"].metrics("linespace") + 8,
                     background=p["surface"], fieldbackground=p["surface"], borderwidth=0)
     style.map("Treeview", background=[("selected", p["tree_select_bg"])],
@@ -128,8 +130,9 @@ def _apply_palette(root, style, fonts, p):
     style.configure("TPanedwindow", background=bg)
     style.configure("Sash", sashthickness=6, gripcount=0, background=bg)
     for name in ("Horizontal.TProgressbar", "Vertical.TProgressbar", "TScale"):
-        style.configure(name, background=p["accent"], troughcolor=p["trough"],
-                        borderwidth=0, lightcolor=p["accent"], darkcolor=p["accent"])
+        style.configure(name, background=p["muted"], troughcolor=p["trough"],
+                        borderwidth=0, lightcolor=p["muted"], darkcolor=p["muted"])
+    install_surfaces(root, style, p)
 
 
 def style_toolbar(toolbar):
@@ -167,7 +170,7 @@ def set_tooltip(widget, chinese, english):
         window.wm_overrideredirect(True)
         window.geometry(f"+{widget.winfo_rootx()}+{widget.winfo_rooty()+widget.winfo_height()+4}")
         ttk.Label(window, text=ui_text(widget._root(), chinese, english),
-                  padding=8, wraplength=320).pack()
+                  padding=(16, 12), wraplength=320, style='Popover.TLabel').pack()
     def schedule(_event=None):
         hide()
         state["after"] = widget.after(600, show)
@@ -192,12 +195,19 @@ def configure_theme(root, mode=None):
         return theme
 
     family, cjk = gui_font_family(root)
+    # Use the host's UI sans when available; bundled Noto remains the CJK fallback
+    # on Linux and systems without a suitable installed interface family.
+    platform = root.tk.call('tk', 'windowingsystem')
+    preferred = {'win32': ('Segoe UI',), 'aqua': ('PingFang SC', 'Helvetica Neue')}.get(platform, ())
+    if preferred:
+        available = {name.casefold(): name for name in tkfont.families(root)}
+        family = next((available[name.casefold()] for name in preferred if name.casefold() in available), family)
     configure_plot_fonts()
     fonts = {}
-    # Three UI sizes: 9/10/12 pt (12/13/16 px at 96 DPI); never below 12 device px.
-    from math import ceil
-    minimum = ceil(12 / float(root.tk.call("tk", "scaling")))
-    small, body, title = max(minimum, 9), max(minimum, 10), max(minimum, 12)
+    # Three logical pixel sizes from design.md. Negative Tk sizes are device pixels;
+    # scale with DPI, retaining the 12 px minimum on low-DPI remote desktops.
+    factor = max(1., float(root.tk.call('tk', 'scaling')) / (4 / 3))
+    small, body, title = (-round(size * factor) for size in (12, 14, 16))
     font_specs = (
         ("body", body, "normal"), ("small", small, "normal"),
         ("section_sm", body, "bold"), ("section", body, "bold"),
@@ -458,13 +468,13 @@ def show_interface_guide(root):
     window.rowconfigure(1, weight=1)
     window.columnconfigure(0, weight=1)
 
-    header = ttk.Frame(window, padding=(20, 14, 20, 10))
+    header = ttk.Frame(window, padding=(24, 16, 24, 12))
     header.grid(row=0, column=0, sticky="ew")
     header.columnconfigure(0, weight=1)
     ttk.Label(header, text=title_text, style="AppTitle.TLabel").grid(row=0, column=0, sticky="w")
     ttk.Separator(header, orient="horizontal").grid(row=1, column=0, sticky="ew", pady=(10, 0))
 
-    body = ttk.Frame(window, padding=(20, 4, 20, 10))
+    body = ttk.Frame(window, padding=(24, 4, 24, 12))
     body.grid(row=1, column=0, sticky="nsew")
     body.rowconfigure(0, weight=1)
     body.columnconfigure(0, weight=1)
@@ -472,10 +482,10 @@ def show_interface_guide(root):
     view = tk.Text(
         body,
         wrap="word",
-        padx=20,
+        padx=24,
         pady=16,
         relief="flat",
-        background=p["surface"],
+        background=p.get('page', p['surface']),
         foreground=p["fg"],
         highlightthickness=1,
         highlightbackground=p["border"],
@@ -487,7 +497,7 @@ def show_interface_guide(root):
     scroll.grid(row=0, column=1, sticky="ns", padx=(4, 0))
     view.configure(yscrollcommand=scroll.set)
 
-    view.tag_configure("h1", font=fonts["guide_h1"], foreground=p["accent_dark"], spacing1=6, spacing3=8)
+    view.tag_configure("h1", font=fonts["guide_h1"], foreground=p["fg"], spacing1=8, spacing3=8)
     view.tag_configure("h2", font=fonts["guide_h2"], foreground=p["fg"], spacing1=14, spacing3=5)
     view.tag_configure("h3", font=fonts["guide_h3"], foreground=p["fg_secondary"], spacing1=10, spacing3=4)
     view.tag_configure("body", font=fonts["body"], foreground=p["fg"], spacing3=4)
