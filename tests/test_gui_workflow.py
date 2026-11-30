@@ -11,6 +11,39 @@ from unittest.mock import patch
 
 @unittest.skipUnless(os.environ.get("CGYRO_TEST_TK_LAYOUT") == "1", "optional Tk workflow integration")
 class GuiWorkflowTests(unittest.TestCase):
+    def test_default_button_fits_translated_text_and_narrow_row(self):
+        from tkinter import ttk
+        from cgyro_ui_language import get_language
+        for scaling in (1., 1.5, 2., 8 / 3):
+            with self.subTest(scaling=scaling), self.app(scaling=scaling) as app:
+                language = get_language(app.root)
+                for code in ('en', 'zh', 'en'):
+                    language.variable.set(code)
+                    language.apply()
+                    for width in (320, 410, 540):
+                        app.main_pane.sashpos(0, width)
+                        app.root.update_idletasks()
+                        button = app.clear_time_button
+                        reference = ttk.Button(app.root, text=button.cget('text'),
+                                               style=button.cget('style'), width=0)
+                        app.root.update_idletasks()
+                        required = reference.winfo_reqwidth()
+                        reference.destroy()
+                        self.assertGreaterEqual(button.winfo_width(), required,
+                                                (code, width, button.cget('text')))
+                        frame = app.log_options_frame
+                        boxes = []
+                        for widget in (app.log_x_check, app.log_y_check, button):
+                            x, y = widget.winfo_x(), widget.winfo_y()
+                            right, bottom = x + widget.winfo_width(), y + widget.winfo_height()
+                            self.assertGreaterEqual(x, 0)
+                            self.assertLessEqual(right, frame.winfo_width())
+                            self.assertLessEqual(bottom, frame.winfo_height())
+                            for other in boxes:
+                                self.assertFalse(min(right, other[2]) > max(x, other[0]) and
+                                                 min(bottom, other[3]) > max(y, other[1]))
+                            boxes.append((x, y, right, bottom))
+
     def test_ui_palette_and_language_keep_scientific_figure_and_options(self):
         from cgyro_ui_common import apply_theme
         from cgyro_ui_language import get_language

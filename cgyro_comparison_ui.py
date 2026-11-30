@@ -1726,7 +1726,7 @@ class CgyroUiMixin:
         self.clear_time_button = ttk.Button(
             self.log_options_frame,
             text=self._ui_text("默认", "Default"),
-            width=6,
+            width=0,  # Size from the translated label, including native button padding.
             command=self.clear_time_range,
         )
         self.clear_time_button.grid(row=0, column=2, padx=(6, 0), sticky=tk.E)
