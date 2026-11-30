@@ -9,8 +9,10 @@ import weakref
 
 try:
     from cgyro_io import write_json_atomic
+    from cgyro_ui_dropdown import attach_action_menu
 except ImportError:
     from .cgyro_io import write_json_atomic
+    from .cgyro_ui_dropdown import attach_action_menu
 
 
 # Scientific symbols, case names, paths and exported plot data are not translated.
@@ -214,8 +216,12 @@ class UiLanguage:
             self.status.set(text)
 
 
-class LocalizedCombobox(ttk.Combobox):
-    """Translate displayed choices without changing the model's exact tokens."""
+class LocalizedCombobox(ttk.Menubutton):
+    """Menu-backed selector with the existing localized value/event interface.
+
+    All nonlinear selectors are read-only. Use the same native menu button as
+    More, while retaining canonical model tokens and programmatic selection.
+    """
     def __init__(self, master=None, **kwargs):
         self.language = get_language(master)
         self.model = kwargs.pop("textvariable", None)
@@ -225,6 +231,12 @@ class LocalizedCombobox(ttk.Combobox):
         self._values = tuple(kwargs.pop("values", ()))
         self._syncing = False
         super().__init__(master, textvariable=self.display, **kwargs)
+        self.choice_menu = tk.Menu(self, tearoff=False)
+        attach_action_menu(self, self.choice_menu)
+        self.choice_menu.bind('<Map>', self._activate_current, add='+')
+        self.bind('<ButtonPress-1>', self._before_mouse_open)
+        for sequence in ('<Down>', '<space>', '<Return>', '<F4>'):
+            self.bind(sequence, self._open)
         self._model_trace = self.model.trace_add("write", self._from_model)
         self._display_trace = self.display.trace_add("write", self._from_display)
         self.bind("<Destroy>", self._remove_traces, add="+")
@@ -256,10 +268,39 @@ class LocalizedCombobox(ttk.Combobox):
     def retranslate(self):
         self._syncing = True
         try:
-            super().configure(values=[self.language.text(value) for value in self._values])
+            self._rebuild_menu()
             self.display.set(self.language.text(self.model.get()))
         finally:
             self._syncing = False
+
+    def _rebuild_menu(self):
+        self.choice_menu.delete(0, 'end')
+        for value in self._values:
+            self.choice_menu.add_command(label=self.language.text(value),
+                                         command=lambda value=value: self._select(value))
+
+    def _select(self, value):
+        if self.instate(['disabled']) or value not in self._values:
+            return
+        self.model.set(value)
+        self.event_generate('<<ComboboxSelected>>', when='tail')
+
+    def _before_mouse_open(self, _event):
+        if self.instate(['disabled']) or not self._values:
+            return 'break'
+        self.focus_set()
+
+    def _open(self, _event):
+        if not self.instate(['disabled']) and self._values:
+            self.focus_set()
+            self.tk.call('ttk::menubutton::Popdown', str(self))
+        return 'break'
+
+    def _activate_current(self, _event):
+        def activate():
+            if self.winfo_exists() and self.choice_menu.winfo_ismapped():
+                self.choice_menu.activate(max(0, self.current()))
+        self.after_idle(activate)
 
     def configure(self, cnf=None, **kwargs):
         if isinstance(cnf, dict):
@@ -267,10 +308,33 @@ class LocalizedCombobox(ttk.Combobox):
             cnf = None
         if "values" in kwargs:
             self._values = tuple(kwargs.pop("values"))
-            kwargs["values"] = [self.language.text(value) for value in self._values]
+            self._rebuild_menu()
+        if cnf == 'values':
+            return ('values', 'values', 'Values', '', self.cget('values'))
         return super().configure(cnf, **kwargs)
 
     config = configure
 
     def set(self, value):
         self.model.set(value)
+
+    def get(self):
+        return self.display.get()
+
+    def current(self, index=None):
+        if index is None:
+            try:
+                return self._values.index(self.model.get())
+            except ValueError:
+                return -1
+        index = int(index)
+        if index < 0 or index >= len(self._values):
+            raise tk.TclError('Index out of range')
+        self.model.set(self._values[index])
+
+    def cget(self, key):
+        if key == 'values':
+            return tuple(self.language.text(value) for value in self._values)
+        return super().cget(key)
+
+    __getitem__ = cget

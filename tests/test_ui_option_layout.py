@@ -42,8 +42,13 @@ class OptionLayoutTests(unittest.TestCase):
             right = left + widget.winfo_width()
             self.assertGreaterEqual(left, 0, str(widget))
             self.assertLessEqual(right, app.options_frame.winfo_width(), str(widget))
-            if widget.winfo_class() in ("TEntry", "TCombobox"):
-                font = tkfont.Font(root=app.root, font=widget.cget("font") or "TkTextFont")
+            if widget.winfo_class() in ("TEntry", "TCombobox", "TMenubutton"):
+                if widget.winfo_class() == 'TMenubutton':
+                    from tkinter import ttk
+                    font_name = ttk.Style(widget).lookup(widget.cget('style') or 'TMenubutton', 'font')
+                else:
+                    font_name = widget.cget('font')
+                font = tkfont.Font(root=app.root, font=font_name or "TkTextFont")
                 chrome = widget.winfo_reqwidth() - int(widget.cget("width")) * font.measure("0")
                 required = font.measure(widget.get()) + chrome
             else:

@@ -112,3 +112,22 @@ compact UI sizes; do not impose an article-width limit on plots.
   Chinese/English and normal/narrow windows. Escape, keyboard selection, disabled
   selectors and model preservation passed. Windows command-menu wiring was tested
   without posting its OS-modal menu; its open-menu visuals and macOS were not verified.
+
+## v0.3.7 menu selectors
+
+- Every nonlinear value selector now uses the same native `ttk.Menubutton` and
+  `tk.Menu` as More, including Transfer Explorer settings and result selection.
+  Button surface, centered text, chevron, popup colors and row spacing are shared.
+- Popups align with the trigger and use their natural content width. The whole
+  row remains clickable and highlighted, without stretching unused popup space.
+- Keep canonical value tokens, defaults, dynamic choices, language switching,
+  selection callbacks and saved settings. Space/Down/Enter/F4 open the selector;
+  arrows/Enter select, Escape cancels and restores focus. Empty and disabled
+  selectors do not open. No extra explanatory copy or animation was added.
+- Linux and Windows each passed 21 GUI workflow/layout tests. Linux popup
+  screenshots and mouse/keyboard behavior were checked; both tools were inspected
+  in Chinese/English, light/dark and normal/narrow layouts. Windows native menu
+  command wiring was checked without entering the OS-modal popup loop; native
+  Windows open-menu visuals and macOS were not verified.
+- Parameter defaults, serialization, calculations and scientific plotting remain
+  unchanged. This supersedes the separate-control approach in v0.3.6.

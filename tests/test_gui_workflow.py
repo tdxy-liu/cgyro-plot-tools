@@ -40,7 +40,7 @@ class GuiWorkflowTests(unittest.TestCase):
                 self.assertEqual(str(menu.cget('background')),
                                  root._cgyro_theme['palette'].get('page', root._cgyro_theme['palette']['surface']))
                 if root.tk.call('tk', 'windowingsystem') == 'x11':
-                    self.assertGreaterEqual(menu.winfo_width(), button.winfo_width())
+                    self.assertEqual(menu.winfo_width(), menu.winfo_reqwidth())
                     self.assertEqual(menu.winfo_rootx(), button.winfo_rootx())
                 menu.event_generate('<Escape>')
                 root.update()
@@ -56,38 +56,102 @@ class GuiWorkflowTests(unittest.TestCase):
         with self.app() as app:
             root = app.root
             combo = app.time_mode_combo
+            menu = combo.choice_menu
             original = app.time_mode_var.get()
+            if root.tk.call('tk', 'windowingsystem') != 'x11':
+                menu.invoke(1)
+                root.update()
+                self.assertEqual(app.time_mode_var.get(), combo._values[1])
+                return  # Windows owns the modal popup loop; navigation is tested on X11.
             for mode, code in (('light', 'zh'), ('dark', 'en')):
                 apply_theme(root, mode)
                 language = get_language(root)
                 language.variable.set(code)
                 language.refresh()
                 root.update()
-                root.tk.call('ttk::combobox::Post', str(combo))
+                combo.focus_force()
+                combo.event_generate('<Down>')
                 root.update()
-                popup = str(root.tk.call('ttk::combobox::PopdownWindow', str(combo)))
-                listing = popup + '.f.l'
-                self.assertEqual(str(root.tk.call(listing, 'cget', '-background')),
+                self.assertTrue(menu.winfo_ismapped())
+                self.assertEqual(str(menu.cget('background')),
                                  root._cgyro_theme['palette'].get('page', root._cgyro_theme['palette']['surface']))
-                self.assertEqual(int(root.tk.call('winfo', 'width', popup)), combo.winfo_width())
-                bounds = root.tk.call(listing, 'bbox', 'end')
-                self.assertTrue(bounds)
-                self.assertLessEqual(int(bounds[1]) + int(bounds[3]),
-                                     int(root.tk.call('winfo', 'height', listing)))
-                root.tk.call('event', 'generate', listing, '<Escape>')
+                self.assertEqual(menu.winfo_width(), menu.winfo_reqwidth())
+                self.assertEqual(menu.index('active'), combo.current())
+                menu.event_generate('<Escape>')
                 root.update()
                 self.assertEqual(app.time_mode_var.get(), original)
-            root.tk.call('ttk::combobox::Post', str(combo))
+                self.assertFalse(menu.winfo_ismapped())
+                self.assertIsNone(root.grab_current())
+                self.assertIs(root.focus_get(), combo)
+            combo.event_generate('<space>')
             root.update()
-            root.tk.call('event', 'generate', listing, '<Down>')
-            root.tk.call('event', 'generate', listing, '<Return>')
+            menu.event_generate('<Down>')
+            menu.event_generate('<Return>')
             root.update()
             self.assertEqual(app.time_mode_var.get(), combo._values[1])
-            self.assertFalse(root.tk.call('winfo', 'ismapped', popup))
+            self.assertFalse(menu.winfo_ismapped())
             combo.state(['disabled'])
-            root.tk.call('ttk::combobox::Post', str(combo))
+            combo.event_generate('<Down>')
             root.update()
-            self.assertFalse(root.tk.call('winfo', 'ismapped', popup))
+            self.assertFalse(menu.winfo_ismapped())
+            combo.state(['!disabled'])
+            combo.event_generate('<ButtonPress-1>', x=10, y=10)
+            combo.event_generate('<ButtonRelease-1>', x=10, y=10)
+            root.update()
+            last = menu.index('end')
+            y = menu.yposition(last) + 5
+            menu.event_generate('<Motion>', x=20, y=y)
+            menu.event_generate('<ButtonRelease-1>', x=20, y=y)
+            root.update()
+            self.assertEqual(app.time_mode_var.get(), combo._values[-1])
+            self.assertFalse(menu.winfo_ismapped())
+            self.assertIsNone(root.grab_current())
+
+    def test_all_selectors_use_action_menus_and_keep_value_events(self):
+        from tkinter import ttk
+        from cgyro_ui_language import LocalizedCombobox, get_language
+
+        def selectors(parent):
+            for child in parent.winfo_children():
+                self.assertNotIsInstance(child, ttk.Combobox)
+                if isinstance(child, LocalizedCombobox):
+                    yield child
+                yield from selectors(child)
+
+        for kind in ('main', 'trace'):
+            with self.subTest(kind=kind), self.app(kind) as app:
+                widgets = list(selectors(app.root))
+                self.assertGreater(len(widgets), 5)
+                for widget in widgets:
+                    self.assertIsInstance(widget, ttk.Menubutton)
+                    self.assertEqual(str(widget.cget('menu')), str(widget.choice_menu))
+                    self.assertEqual(widget.choice_menu.index('end'),
+                                     len(widget._values) - 1 if widget._values else None)
+                widget = widgets[0]
+                events = []
+                widget.bind('<<ComboboxSelected>>', lambda _e: events.append(widget.model.get()))
+                get_language(app.root).variable.set('zh')
+                get_language(app.root).refresh()
+                widget['values'] = ['Frequency', 'Growth Rate', 'Flux']
+                widget.set('Frequency')
+                widget.choice_menu.invoke(2)
+                app.root.update()
+                self.assertEqual(widget.model.get(), 'Flux')
+                self.assertEqual(widget.get(), get_language(app.root).text('Flux'))
+                self.assertEqual(events, ['Flux'])
+                widget.state(['disabled'])
+                widget.choice_menu.invoke(0)
+                app.root.update()
+                self.assertEqual(events, ['Flux'])
+                widget.configure(state='readonly', values=[])
+                widget.focus_force()
+                widget.event_generate('<Down>')
+                app.root.update()
+                self.assertFalse(widget.choice_menu.winfo_ismapped())
+                self.assertEqual(widget.current(), -1)
+                widget.configure(values=['Frequency', 'Flux'])
+                self.assertEqual(widget.current(), 1)
+                self.assertEqual(widget.choice_menu.index('end'), 1)
 
     def test_default_button_fits_translated_text_and_narrow_row(self):
         from tkinter import ttk
@@ -277,7 +341,7 @@ class GuiWorkflowTests(unittest.TestCase):
                 right, bottom = x + widget.winfo_width(), y + widget.winfo_height()
                 self.assertGreaterEqual(x, 0, str(widget))
                 self.assertLessEqual(right, parent.winfo_width(), str(widget))
-                if widget.winfo_class() in ("TEntry", "TCombobox"):
+                if widget.winfo_class() in ("TEntry", "TCombobox", "TMenubutton"):
                     self.assertGreater(widget.winfo_width(), 45, str(widget))
                 elif widget.winfo_class() == "TLabel":
                     self.assertGreaterEqual(widget.winfo_width(), widget.winfo_reqwidth(), str(widget))

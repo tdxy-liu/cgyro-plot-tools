@@ -300,7 +300,7 @@ class FormLayout:
         while i < len(widgets):
             widget = widgets[i]
             if (widget.winfo_class() == "TLabel" and i + 1 < len(widgets)
-                    and widgets[i + 1].winfo_class() in ("TEntry", "TCombobox", "TSpinbox")):
+                    and widgets[i + 1].winfo_class() in ("TEntry", "TCombobox", "TMenubutton", "TSpinbox")):
                 rows.append((widget, widgets[i + 1]))
                 i += 2
             else:
