@@ -22,8 +22,8 @@ def paper_palette():
     muted = blend(ink, bg, .72)
     return dict(bg=bg, surface=bg, surface_alt=PAPER['hover'], surface_hover=PAPER['hover'],
                 surface_active=PAPER['pressed'], page=PAPER['page'], fg=ink, fg_secondary=ink,
-                muted=muted, placeholder=blend(ink, bg, .6), border=blend(ink, bg, .28),
-                border_subtle=PAPER['hairline'], border_strong=blend(ink, bg, .6),
+                muted=muted, placeholder=blend(ink, bg, .6), border=blend(ink, bg, .20),
+                border_subtle=PAPER['hairline'], border_strong=blend(ink, bg, .45),
                 accent=PAPER['link'], accent_hover=PAPER['link'], accent_pressed=PAPER['link'],
                 accent_dark=PAPER['link'], accent_soft=PAPER['hover'],
                 select_bg=PAPER['hover'], select_fg=ink,
@@ -107,7 +107,7 @@ def install_surfaces(root, style, palette):
     def indicator(name, mark, disabled=False, active=False):
         fill = palette['disabled_bg'] if disabled else palette['surface_hover'] if active else palette['bg']
         edge = palette['border_strong'] if active else palette['border']
-        ink = palette['disabled_fg'] if disabled else palette['fg']
+        ink = palette['disabled_fg'] if disabled else blend(palette['fg'], fill, .85)
         if disabled:
             edge = blend(edge, fill, .5)
         segments = (((3.5, 8.), (6.5, 11.)), ((6.5, 11.), (12.5, 4.5))) if mark == 'tick' else (

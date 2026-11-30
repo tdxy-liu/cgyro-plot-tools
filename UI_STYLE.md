@@ -16,8 +16,9 @@ renderers and are unchanged by this theme.
 | Hover / selected rows | `#efedea` |
 | Pressed controls | `#e3e1db` |
 | Section hairlines | `#e9e7e4` |
-| Control borders | 28% ink over paper |
-| Focused control borders | 60% ink over paper |
+| Control borders | 20% ink over paper |
+| Focused control borders | 45% ink over paper |
+| Enabled checkbox marks | 85% ink over control surface |
 | Links | `#2eaadc` |
 | Errors | `#eb5757` |
 | Help text surface / popovers | `#ffffff` |
@@ -80,3 +81,9 @@ Its Radix palette and MIT license are retained in `cgyro_ui_palette.py` and
   checked in Chinese/English, light/dark, and normal/narrow windows.
 - Only the shared presentation helpers changed; parameter definitions, plotting
   modules, calculations and exports are unchanged. macOS was not tested.
+
+## v0.3.5 verification
+
+- Color-only adjustment verified in actual Linux Tk windows at 96/192 DPI, including
+  mouse/Space toggling, disabled and mixed indicators, and theme switching.
+- Geometry, text, option values and scientific modules are unchanged.
