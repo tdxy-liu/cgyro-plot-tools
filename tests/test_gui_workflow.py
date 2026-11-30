@@ -11,6 +11,84 @@ from unittest.mock import patch
 
 @unittest.skipUnless(os.environ.get("CGYRO_TEST_TK_LAYOUT") == "1", "optional Tk workflow integration")
 class GuiWorkflowTests(unittest.TestCase):
+    def test_more_action_menu_keeps_actions_and_cancel_behavior(self):
+        from cgyro_ui_common import apply_theme
+        from cgyro_ui_language import get_language
+        with self.app() as app:
+            root = app.root
+            button, menu = app.case_more_button, app.case_more_menu
+            self.assertEqual(menu.index('end'), 5)
+            original = app._get_workspace_state()
+            calls = []
+            menu.entryconfigure(0, command=lambda: calls.append('add-multiple'))
+            if root.tk.call('tk', 'windowingsystem') != 'x11':
+                # OS-owned menus enter a modal event loop when posted. Exercise
+                # command wiring here; real popup navigation is covered on X11.
+                menu.invoke(0)
+                self.assertEqual(calls, ['add-multiple'])
+                self.assertEqual(app._get_workspace_state(), original)
+                return
+            language = get_language(root)
+            for mode, code in (('light', 'zh'), ('dark', 'en'), ('light', 'en')):
+                apply_theme(root, mode)
+                language.variable.set(code)
+                language.refresh()
+                root.update()
+                button.event_generate('<ButtonPress-1>', x=10, y=10)
+                button.event_generate('<ButtonRelease-1>', x=10, y=10)
+                root.update()
+                self.assertEqual(str(menu.cget('background')),
+                                 root._cgyro_theme['palette'].get('page', root._cgyro_theme['palette']['surface']))
+                if root.tk.call('tk', 'windowingsystem') == 'x11':
+                    self.assertGreaterEqual(menu.winfo_width(), button.winfo_width())
+                    self.assertEqual(menu.winfo_rootx(), button.winfo_rootx())
+                menu.event_generate('<Escape>')
+                root.update()
+                self.assertFalse(menu.winfo_ismapped())
+                self.assertEqual(calls, [])
+                self.assertEqual(app._get_workspace_state(), original)
+            menu.invoke(0)
+            self.assertEqual(calls, ['add-multiple'])
+
+    def test_value_popup_keyboard_selection_preserves_model_tokens(self):
+        from cgyro_ui_common import apply_theme
+        from cgyro_ui_language import get_language
+        with self.app() as app:
+            root = app.root
+            combo = app.time_mode_combo
+            original = app.time_mode_var.get()
+            for mode, code in (('light', 'zh'), ('dark', 'en')):
+                apply_theme(root, mode)
+                language = get_language(root)
+                language.variable.set(code)
+                language.refresh()
+                root.update()
+                root.tk.call('ttk::combobox::Post', str(combo))
+                root.update()
+                popup = str(root.tk.call('ttk::combobox::PopdownWindow', str(combo)))
+                listing = popup + '.f.l'
+                self.assertEqual(str(root.tk.call(listing, 'cget', '-background')),
+                                 root._cgyro_theme['palette'].get('page', root._cgyro_theme['palette']['surface']))
+                self.assertEqual(int(root.tk.call('winfo', 'width', popup)), combo.winfo_width())
+                bounds = root.tk.call(listing, 'bbox', 'end')
+                self.assertTrue(bounds)
+                self.assertLessEqual(int(bounds[1]) + int(bounds[3]),
+                                     int(root.tk.call('winfo', 'height', listing)))
+                root.tk.call('event', 'generate', listing, '<Escape>')
+                root.update()
+                self.assertEqual(app.time_mode_var.get(), original)
+            root.tk.call('ttk::combobox::Post', str(combo))
+            root.update()
+            root.tk.call('event', 'generate', listing, '<Down>')
+            root.tk.call('event', 'generate', listing, '<Return>')
+            root.update()
+            self.assertEqual(app.time_mode_var.get(), combo._values[1])
+            self.assertFalse(root.tk.call('winfo', 'ismapped', popup))
+            combo.state(['disabled'])
+            root.tk.call('ttk::combobox::Post', str(combo))
+            root.update()
+            self.assertFalse(root.tk.call('winfo', 'ismapped', popup))
+
     def test_default_button_fits_translated_text_and_narrow_row(self):
         from tkinter import ttk
         from cgyro_ui_language import get_language

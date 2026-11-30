@@ -32,7 +32,8 @@ Its Radix palette and MIT license are retained in `cgyro_ui_palette.py` and
 ## Native components
 
 - Inputs, dropdowns, spinboxes and action buttons have a persistent thin outline.
-  Focus and hover strengthen the outline. Disclosure headings remain unboxed.
+  Focus strengthens the outline; hover only changes the surface color.
+  Disclosure headings remain unboxed.
   Native Tk uses a softened one-device-pixel hairline and near-square corners.
 - Entries retain native Tk selection, editing, clipboard and keyboard behavior.
   Focus strengthens the complete border, without moving or resizing the field.
@@ -41,6 +42,11 @@ Its Radix palette and MIT license are retained in `cgyro_ui_palette.py` and
   do not depend on an installed symbol font. Native click and Space bindings remain.
 - Dropdown arrows, enabled/disabled actions, checked controls and keyboard focus
   remain visible. No extra instructional text or decorative graphics are added.
+- Action menus and value selectors share a light, DPI-scaled chevron, a complete
+  outer outline, and a white popup with 8 px inset and soft grey highlighted rows.
+  Popup menus align to their trigger and are at least its width on X11. Native
+  operating-system menus retain platform positioning when Tk cannot expose it.
+  Command menus keep actions; value selectors retain their exact stored tokens.
 - Tk image elements are nine-sliced native surfaces, held by their Tcl interpreter.
   No new runtime dependencies or startup downloads are needed.
 - No transitions, floating effects, gradients, shadows or decorative drag handles.
@@ -87,3 +93,22 @@ Its Radix palette and MIT license are retained in `cgyro_ui_palette.py` and
 - Color-only adjustment verified in actual Linux Tk windows at 96/192 DPI, including
   mouse/Space toggling, disabled and mixed indicators, and theme switching.
 - Geometry, text, option values and scientific modules are unchanged.
+
+## v0.3.6 design review
+
+The supplied design.md was read again, together with the user's later requests for
+visible borders and reduced opacity. Those later requests override borderless
+buttons/inputs in the reference. Keep the scientific two-pane layout and three
+compact UI sizes; do not impose an article-width limit on plots.
+
+- Corrected inconsistent solid/boxed dropdown arrows, narrow command popups,
+  popup surface colors and inset spacing, and hover border changes.
+- Kept the 20% normal border, 45% focus border and 85% checkbox mark; no new text,
+  animation, shadow, drag handle, scientific parameter or plotting style.
+- Native command menus and comboboxes remain separate controls because they perform
+  different operations, while using the same presentation tokens.
+- Linux and Windows each passed 20 GUI workflow/layout tests. Actual Linux popup
+  screenshots were inspected at 96/192 DPI; both tools were checked in light/dark,
+  Chinese/English and normal/narrow windows. Escape, keyboard selection, disabled
+  selectors and model preservation passed. Windows command-menu wiring was tested
+  without posting its OS-modal menu; its open-menu visuals and macOS were not verified.

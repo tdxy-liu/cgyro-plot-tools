@@ -10,10 +10,12 @@ try:
     from cgyro_ui_language import get_language
     from cgyro_fonts import gui_font_family, configure_plot_fonts
     from cgyro_ui_paper import paper_palette, install_surfaces
+    from cgyro_ui_dropdown import install_popup_style, attach_action_menu
 except ImportError:
     from .cgyro_ui_language import get_language
     from .cgyro_fonts import gui_font_family, configure_plot_fonts
     from .cgyro_ui_paper import paper_palette, install_surfaces
+    from .cgyro_ui_dropdown import install_popup_style, attach_action_menu
 
 
 # Radix steps: 1/2 surfaces, 3/4/5 controls, 6/7/8 borders, 9/10 accent,
@@ -133,6 +135,7 @@ def _apply_palette(root, style, fonts, p):
         style.configure(name, background=p["muted"], troughcolor=p["trough"],
                         borderwidth=0, lightcolor=p["muted"], darkcolor=p["muted"])
     install_surfaces(root, style, p)
+    install_popup_style(root, style, fonts, p)
 
 
 def style_toolbar(toolbar):

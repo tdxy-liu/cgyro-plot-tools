@@ -77,8 +77,8 @@ def install_surfaces(root, style, palette):
         border = palette['border'] if outlined else None
         emphasis = palette['border_strong'] if outlined else None
         normal_image = surface(kind + '.normal', normal, outline=border)
-        hover_image = surface(kind + '.hover', selected, outline=emphasis)
-        active_image = surface(kind + '.pressed', palette['bg'] if field else palette['surface_active'], outline=emphasis)
+        hover_image = surface(kind + '.hover', selected, outline=border)
+        active_image = surface(kind + '.pressed', palette['bg'] if field else palette['surface_active'], outline=border)
         focus_image = surface(kind + '.focus', selected, outline=emphasis)
         disabled_image = surface(kind + '.disabled', palette['disabled_bg'],
                                  outline=blend(palette['border'], palette['bg'], .5) if outlined else None)
@@ -106,7 +106,7 @@ def install_surfaces(root, style, palette):
 
     def indicator(name, mark, disabled=False, active=False):
         fill = palette['disabled_bg'] if disabled else palette['surface_hover'] if active else palette['bg']
-        edge = palette['border_strong'] if active else palette['border']
+        edge = palette['border']
         ink = palette['disabled_fg'] if disabled else blend(palette['fg'], fill, .85)
         if disabled:
             edge = blend(edge, fill, .5)
@@ -144,6 +144,35 @@ def install_surfaces(root, style, palette):
     if 'Paper.Check' not in style.element_names():
         style.element_create('Paper.Check', 'image', normal_check, *check_states, sticky='w')
 
+    # Use the same light chevron and hit area for action menus and value selectors.
+    # Keep the textarea element name so editable comboboxes retain native editing.
+    for disabled in (False, True):
+        name = 'Arrow.disabled' if disabled else 'Arrow.normal'
+        ink = palette['disabled_fg'] if disabled else blend(palette['fg'], palette['bg'], .65)
+        rows = []
+        transparent = []
+        for py in range(size):
+            row = []
+            for px in range(size):
+                x, y = (px + .5) * 16 / size, (py + .5) * 16 / size
+                distance = min(segment_distance(x, y, (4., 6.), (8., 10.)),
+                               segment_distance(x, y, (8., 10.), (12., 6.)))
+                coverage = max(0., min(1., (.6 - distance) * size / 16 + .5))
+                row.append(blend(ink, palette['bg'], coverage))
+                if not coverage:
+                    transparent.append((px, py))
+            rows.append('{' + ' '.join(row) + '}')
+        if name not in images:
+            images[name] = tk.PhotoImage(master=root)
+        images[name].configure(width=size, height=size)
+        images[name].blank()
+        images[name].put(' '.join(rows))
+        for px, py in transparent:
+            images[name].transparency_set(px, py, True)
+    if 'Paper.downarrow' not in style.element_names():
+        style.element_create('Paper.downarrow', 'image', images['Arrow.normal'],
+                             ('disabled', images['Arrow.disabled']), sticky='')
+
     def replace(layout, substitutions):
         result = []
         for name, options in layout:
@@ -170,3 +199,10 @@ def install_surfaces(root, style, palette):
                                            {'Button.border': 'Paper.Primary'}))
     style.layout('Disclosure.TButton', replace(root._cgyro_native_layouts['TButton'],
                                                {'Button.border': 'Paper.Bare'}))
+    for name, surface_name, prefix in (('TCombobox', 'Paper.Field', 'Combobox'),
+                                        ('TMenubutton', 'Paper.Control', 'Menubutton')):
+        content = 'textarea' if prefix == 'Combobox' else 'label'
+        style.layout(name, [(surface_name, {'sticky': 'nswe', 'children': [
+            (prefix + '.padding', {'sticky': 'nswe', 'children': [
+                ('Paper.downarrow', {'side': 'right', 'sticky': 'ns'}),
+                (prefix + '.' + content, {'sticky': 'nswe'})]})]})])

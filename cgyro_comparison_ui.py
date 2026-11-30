@@ -23,14 +23,16 @@ try:
     from cgyro_fonts import interface_plot_font_family
     from cgyro_fullt_style import FULLT_COLOR_SCALES
     from cgyro_ui_common import (configure_theme, ui_text, FormLayout, THEMES,
-                                 CollapsibleSection, bind_local_scroll, show_interface_guide, set_tooltip, style_toolbar)
+                                 CollapsibleSection, bind_local_scroll, show_interface_guide, set_tooltip, style_toolbar,
+                                 attach_action_menu)
 except ImportError:
     from .cgyro_io import write_json_atomic
     from .cgyro_ui_language import get_language, LocalizedCombobox
     from .cgyro_fonts import interface_plot_font_family
     from .cgyro_fullt_style import FULLT_COLOR_SCALES
     from .cgyro_ui_common import (configure_theme, ui_text, FormLayout, THEMES,
-                                  CollapsibleSection, bind_local_scroll, show_interface_guide, set_tooltip, style_toolbar)
+                                  CollapsibleSection, bind_local_scroll, show_interface_guide, set_tooltip, style_toolbar,
+                                  attach_action_menu)
 
 try:
     from cgyro_comparison_bootstrap import (
@@ -528,9 +530,9 @@ class CgyroUiMixin:
             buttons.columnconfigure(i, weight=1, uniform="case")
         ttk.Button(buttons, text=tr("添加…", "Add…"), command=self.add_case_single).grid(row=0, column=0, sticky="ew", padx=(0, 4))
         ttk.Button(buttons, text=tr("移除", "Remove"), command=self.remove_case).grid(row=0, column=1, sticky="ew", padx=(0, 4))
-        more = ttk.Menubutton(buttons, text=tr("更多", "More"))
+        self.case_more_button = more = ttk.Menubutton(buttons, text=tr("更多", "More"))
         more.grid(row=0, column=2, sticky="ew")
-        more_menu = tk.Menu(more, tearoff=False)
+        self.case_more_menu = more_menu = tk.Menu(more, tearoff=False)
         for label, callback in ((tr("批量添加…", "Add multiple…"), self.add_case_multiple),
                                 (tr("添加分组…", "Add group…"), self.add_group),
                                 (tr("重新读取", "Reload"), self.reload_cases),
@@ -538,7 +540,7 @@ class CgyroUiMixin:
                                 (tr("比较输入", "Compare inputs"), self.plot_input_diff),
                                 (tr("移除全部", "Remove all"), self.remove_all_cases)):
             more_menu.add_command(label=label, command=callback)
-        more.configure(menu=more_menu)
+        attach_action_menu(more, more_menu)
 
         self.options_scroll_host = host = ttk.Frame(left)
         host.grid(row=1, column=0, sticky="nsew")
