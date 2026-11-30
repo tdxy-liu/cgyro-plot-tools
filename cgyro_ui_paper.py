@@ -1,5 +1,6 @@
 """Paper-style UI tokens and native ttk surfaces; never used by plot renderers."""
 
+import math
 import tkinter as tk
 
 
@@ -21,8 +22,8 @@ def paper_palette():
     muted = blend(ink, bg, .72)
     return dict(bg=bg, surface=bg, surface_alt=PAPER['hover'], surface_hover=PAPER['hover'],
                 surface_active=PAPER['pressed'], page=PAPER['page'], fg=ink, fg_secondary=ink,
-                muted=muted, placeholder=blend(ink, bg, .6), border=PAPER['hairline'],
-                border_subtle=PAPER['hairline'], border_strong=PAPER['hairline'],
+                muted=muted, placeholder=blend(ink, bg, .6), border=blend(ink, bg, .28),
+                border_subtle=PAPER['hairline'], border_strong=blend(ink, bg, .6),
                 accent=PAPER['link'], accent_hover=PAPER['link'], accent_pressed=PAPER['link'],
                 accent_dark=PAPER['link'], accent_soft=PAPER['hover'],
                 select_bg=PAPER['hover'], select_fg=ink,
@@ -36,7 +37,7 @@ def paper_palette():
 
 
 def install_surfaces(root, style, palette):
-    """Use nine-slice Tk images for 4 px corners and a focus-only input bottom rule.
+    """Draw outlined controls and tick indicators using native ttk image elements.
 
     Widgets, keyboard handling and sizing remain native ttk. Images are owned by the
     Tcl interpreter and repainted on theme changes; no event animation or plot state.
@@ -45,43 +46,103 @@ def install_surfaces(root, style, palette):
         root._cgyro_paper_images = {}
         root._cgyro_native_layouts = {name: style.layout(name) for name in
                                      ('TButton', 'TMenubutton', 'TEntry', 'TCombobox',
-                                      'TSpinbox', 'TNotebook.Tab')}
+                                      'TSpinbox', 'TNotebook.Tab', 'TCheckbutton')}
     images = root._cgyro_paper_images
 
-    def surface(name, color, *, field=False, focused=False):
-        width, height = (9, 3) if field else (12, 12)
+    def surface(name, color, *, outline=None):
+        width = height = 12
         if name not in images:
             images[name] = tk.PhotoImage(master=root, width=width, height=height)
         photo = images[name]
         photo.blank()
         for y in range(height):
-            edge = 0 if field else (3, 1, 1, 0)[min(y, height - y - 1, 3)]
+            edge = 1 if y in (0, height - 1) else 0
             photo.put(color, to=(edge, y, width - edge, y + 1))
-        if field and focused:
-            photo.put(palette['border'], to=(0, height - 1, width, height))
+            if outline:
+                if y in (0, height - 1):
+                    photo.put(outline, to=(edge, y, width - edge, y + 1))
+                else:
+                    photo.put(outline, to=(edge, y, edge + 1, y + 1))
+                    photo.put(outline, to=(width - edge - 1, y, width - edge, y + 1))
         return photo
 
     for kind, normal, selected in (
-            ('Ghost', palette['bg'], palette['surface_hover']),
+            ('Control', palette['bg'], palette['surface_hover']),
             ('Primary', palette['surface_alt'], palette['surface_hover']),
+            ('Bare', palette['bg'], palette['surface_hover']),
             ('Tab', palette['bg'], palette['surface_hover']),
             ('Field', palette['bg'], palette['bg'])):
         field = kind == 'Field'
-        normal_image = surface(kind + '.normal', normal, field=field)
-        hover_image = surface(kind + '.hover', selected, field=field)
-        active_image = surface(kind + '.pressed', palette['bg'] if field else palette['surface_active'], field=field)
-        focus_image = surface(kind + '.focus', selected, field=field, focused=field)
-        disabled_image = surface(kind + '.disabled', palette['disabled_bg'], field=field)
+        outlined = kind in ('Control', 'Primary', 'Field')
+        border = palette['border'] if outlined else None
+        emphasis = palette['border_strong'] if outlined else None
+        normal_image = surface(kind + '.normal', normal, outline=border)
+        hover_image = surface(kind + '.hover', selected, outline=emphasis)
+        active_image = surface(kind + '.pressed', palette['bg'] if field else palette['surface_active'], outline=emphasis)
+        focus_image = surface(kind + '.focus', selected, outline=emphasis)
+        disabled_image = surface(kind + '.disabled', palette['disabled_bg'],
+                                 outline=blend(palette['border'], palette['bg'], .5) if outlined else None)
         element = 'Paper.' + kind
         if element not in style.element_names():
             states = [('disabled', disabled_image)]
             if field:
-                states.append(('focus', focus_image))
+                states.extend([('focus', focus_image), ('active', hover_image)])
             else:
                 states.extend([('pressed', active_image), ('selected', hover_image),
                                ('active', hover_image), ('focus', focus_image)])
             style.element_create(element, 'image', normal_image, *states,
-                                 border=(0, 0, 0, 1) if field else 4, padding=0, sticky='nswe')
+                                 border=4, padding=0, sticky='nswe')
+
+    # Clam's built-in selected indicator is an X on Linux. Draw a font-independent
+    # tick instead, while retaining ttk's variable, mouse and keyboard behavior.
+    scale = max(1., float(root.tk.call('tk', 'scaling')) / (4 / 3))
+    size, gap = round(16 * scale), round(4 * scale)
+
+    def segment_distance(x, y, first, second):
+        ax, ay = first
+        dx, dy = second[0] - ax, second[1] - ay
+        t = max(0., min(1., ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(x - ax - t * dx, y - ay - t * dy)
+
+    def indicator(name, mark, disabled=False, active=False):
+        fill = palette['disabled_bg'] if disabled else palette['surface_hover'] if active else palette['bg']
+        edge = palette['border_strong'] if active else palette['border']
+        ink = palette['disabled_fg'] if disabled else palette['fg']
+        if disabled:
+            edge = blend(edge, fill, .5)
+        segments = (((3.5, 8.), (6.5, 11.)), ((6.5, 11.), (12.5, 4.5))) if mark == 'tick' else (
+            (((4., 8.), (12., 8.)),) if mark == 'mixed' else ())
+        rows = []
+        for py in range(size):
+            row = []
+            for px in range(size):
+                x, y = (px + .5) * 16 / size, (py + .5) * 16 / size
+                color = edge if min(x, y, 16 - x, 16 - y) < 1 else fill
+                if segments:
+                    distance = min(segment_distance(x, y, *segment) for segment in segments)
+                    coverage = max(0., min(1., (.9 - distance) * size / 16 + .5))
+                    if coverage:
+                        color = blend(ink, color, coverage)
+                row.append(color)
+            rows.append('{' + ' '.join(row) + '}')
+        if name not in images:
+            images[name] = tk.PhotoImage(master=root)
+        photo = images[name]
+        photo.configure(width=size + gap, height=size)
+        photo.blank()
+        photo.put(' '.join(rows), to=(0, 0))
+        return photo
+
+    normal_check = indicator('Check.normal', '')
+    check_states = []
+    for disabled, active in ((True, False), (False, True), (False, False)):
+        prefix = ('disabled',) if disabled else ('active',) if active else ()
+        for state, mark in (('selected', 'tick'), ('alternate', 'mixed'), ('', '')):
+            states = prefix + ((state,) if state else ())
+            if states:
+                check_states.append((*states, indicator('Check.' + '.'.join(states), mark, disabled, active)))
+    if 'Paper.Check' not in style.element_names():
+        style.element_create('Paper.Check', 'image', normal_check, *check_states, sticky='w')
 
     def replace(layout, substitutions):
         result = []
@@ -97,12 +158,15 @@ def install_surfaces(root, style, palette):
         return result
 
     for name, substitutions in (
-            ('TButton', {'Button.border': 'Paper.Ghost'}),
-            ('TMenubutton', {'Menubutton.border': 'Paper.Ghost'}),
+            ('TButton', {'Button.border': 'Paper.Control'}),
+            ('TMenubutton', {'Menubutton.border': 'Paper.Control'}),
             ('TEntry', {'Entry.field': 'Paper.Field'}),
             ('TCombobox', {'Combobox.field': 'Paper.Field'}),
             ('TSpinbox', {'Spinbox.field': 'Paper.Field'}),
-            ('TNotebook.Tab', {'Notebook.tab': 'Paper.Tab'})):
+            ('TNotebook.Tab', {'Notebook.tab': 'Paper.Tab'}),
+            ('TCheckbutton', {'Checkbutton.indicator': 'Paper.Check'})):
         style.layout(name, replace(root._cgyro_native_layouts[name], substitutions))
     style.layout('Accent.TButton', replace(root._cgyro_native_layouts['TButton'],
                                            {'Button.border': 'Paper.Primary'}))
+    style.layout('Disclosure.TButton', replace(root._cgyro_native_layouts['TButton'],
+                                               {'Button.border': 'Paper.Bare'}))

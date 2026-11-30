@@ -15,7 +15,9 @@ renderers and are unchanged by this theme.
 | Text and focus indicators | `#37352f` |
 | Hover / selected rows | `#efedea` |
 | Pressed controls | `#e3e1db` |
-| Hairlines | `#e9e7e4` |
+| Section hairlines | `#e9e7e4` |
+| Control borders | 28% ink over paper |
+| Focused control borders | 60% ink over paper |
 | Links | `#2eaadc` |
 | Errors | `#eb5757` |
 | Help text surface / popovers | `#ffffff` |
@@ -28,10 +30,14 @@ Its Radix palette and MIT license are retained in `cgyro_ui_palette.py` and
 
 ## Native components
 
-- Ghost buttons have no normal-state border or fill. Hover and pressed states only
-  change the surface color. Rounded surfaces use a maximum 4-device-pixel corner.
-- Inline entries retain native Tk selection, editing, clipboard and keyboard
-  behavior. Only the focused field receives a one-pixel hairline bottom rule.
+- Inputs, dropdowns, spinboxes and action buttons have a persistent thin outline.
+  Focus and hover strengthen the outline. Disclosure headings remain unboxed.
+  Native Tk uses a softened one-device-pixel hairline and near-square corners.
+- Entries retain native Tk selection, editing, clipboard and keyboard behavior.
+  Focus strengthens the complete border, without moving or resizing the field.
+- Checkboxes use a drawn tick, not Clam's platform-dependent X. Empty, selected,
+  mixed and disabled states remain distinct. Indicators follow UI DPI scaling and
+  do not depend on an installed symbol font. Native click and Space bindings remain.
 - Dropdown arrows, enabled/disabled actions, checked controls and keyboard focus
   remain visible. No extra instructional text or decorative graphics are added.
 - Tk image elements are nine-sliced native surfaces, held by their Tcl interpreter.
@@ -65,3 +71,12 @@ Its Radix palette and MIT license are retained in `cgyro_ui_palette.py` and
   settings and language changes. macOS and native Windows screenshots were not verified.
 - Parameter initializers and settings serialization were compared with v0.3.2.
   Scientific plotting, readers, transfer algorithms and plotting font modules are unchanged.
+
+## v0.3.4 verification
+
+- All 18 existing GUI workflow/layout tests passed on both Linux and Windows.
+- Actual Linux Tk checks covered mouse/Space toggling, disabled and mixed states,
+  theme changes, and indicator scaling at 96/192 DPI. Both tools were visually
+  checked in Chinese/English, light/dark, and normal/narrow windows.
+- Only the shared presentation helpers changed; parameter definitions, plotting
+  modules, calculations and exports are unchanged. macOS was not tested.

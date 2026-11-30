@@ -70,8 +70,8 @@ def _apply_palette(root, style, fonts, p):
     style.configure("TFrame", background=bg)
     style.configure("TLabel", background=bg, foreground=fg)
     style.configure("Popover.TLabel", background=p.get('page', p['surface']), foreground=fg)
-    # Inline fields have no outer border. Their native surface draws a one-pixel
-    # bottom rule on keyboard focus; scientific figures are never themed.
+    # Native image surfaces draw a thin outline, emphasized on focus. Scientific
+    # figures are never themed.
     for name in ("TEntry", "TCombobox", "TSpinbox"):
         style.configure(name, padding=(8, 4), borderwidth=0, relief="flat",
                         fieldbackground=p["surface"], background=bg, lightcolor=bg, darkcolor=bg,
