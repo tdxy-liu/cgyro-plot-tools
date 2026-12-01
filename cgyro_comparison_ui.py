@@ -24,7 +24,7 @@ try:
     from cgyro_fullt_style import FULLT_COLOR_SCALES
     from cgyro_ui_common import (configure_theme, ui_text, FormLayout, THEMES,
                                  CollapsibleSection, bind_local_scroll, show_interface_guide, set_tooltip, style_toolbar,
-                                 attach_action_menu)
+                                 attach_action_menu, enforce_paned_minimums)
 except ImportError:
     from .cgyro_io import write_json_atomic
     from .cgyro_ui_language import get_language, LocalizedCombobox
@@ -32,7 +32,7 @@ except ImportError:
     from .cgyro_fullt_style import FULLT_COLOR_SCALES
     from .cgyro_ui_common import (configure_theme, ui_text, FormLayout, THEMES,
                                   CollapsibleSection, bind_local_scroll, show_interface_guide, set_tooltip, style_toolbar,
-                                  attach_action_menu)
+                                  attach_action_menu, enforce_paned_minimums)
 
 try:
     from cgyro_comparison_bootstrap import (
@@ -445,16 +445,9 @@ class CgyroUiMixin:
     def _enforce_pane_minimums(self, _event=None):
         """Keep both panes usable on Tk versions without a ``minsize`` option."""
         try:
-            pane_width = int(self.main_pane.winfo_width())
-            if pane_width <= 0:
-                return
             left_min = int(getattr(self, "_left_pane_min_width", 340))
             right_min = int(getattr(self, "_right_pane_min_width", 500))
-            current_position = int(self.main_pane.sashpos(0))
-            max_position = max(left_min, pane_width - right_min)
-            position = min(max(current_position, left_min), max_position)
-            if position != current_position:
-                self.main_pane.sashpos(0, position)
+            enforce_paned_minimums(self.main_pane, left_min, right_min)
         except (AttributeError, tk.TclError, ValueError):
             pass
 
@@ -544,7 +537,7 @@ class CgyroUiMixin:
 
         self.options_scroll_host = host = ttk.Frame(left)
         host.grid(row=1, column=0, sticky="nsew")
-        self.left_canvas = tk.Canvas(host, height=100, width=330, highlightthickness=0,
+        self.left_canvas = tk.Canvas(host, height=100, width=280, highlightthickness=0,
                                      background=configure_theme(self.root)["background"])
         self.left_scrollbar = ttk.Scrollbar(host, command=self.left_canvas.yview)
         self.left_scrollbar.pack(side="right", fill="y")
@@ -699,6 +692,7 @@ class CgyroUiMixin:
         if self.fft_options_frame not in self._option_forms:
             form = self._option_forms[self.fft_options_frame] = FormLayout(self.fft_options_frame)
             form.adopt_grid()
+        bind_local_scroll(self.left_panel, self.left_canvas)
 
 
     def _bind_menu_shortcut(self, sequence, command, widget=None):

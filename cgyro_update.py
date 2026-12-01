@@ -39,7 +39,7 @@ REPOSITORY_URL = "https://github.com/tdxy-liu/cgyro-plot-tools"
 RELEASE_API_URL = f"https://api.github.com/repos/tdxy-liu/cgyro-plot-tools/releases/latest"
 VERSION_URL = "https://raw.githubusercontent.com/tdxy-liu/cgyro-plot-tools/main/VERSION"
 VERSION_API_URL = "https://api.github.com/repos/tdxy-liu/cgyro-plot-tools/contents/VERSION?ref=main"
-DEFAULT_VERSION = "0.2.14"
+DEFAULT_VERSION = "0.3.9"
 DEFAULT_TIMEOUT = 5.0
 DEFAULT_SSH_PORT = 22
 DEFAULT_LOCAL_SOCKS_PORT = 0

@@ -1,4 +1,20 @@
-"""Shared, offline-only Tk presentation helpers. No simulation data lives here."""
+"""Shared, offline-only Tk presentation helpers. No simulation data lives here.
+
+Fixes (v0.3.8 review):
+- FormLayout: detect external text updates (e.g. language switching) instead of
+  freezing stale `_form_text`; cache style Font objects to eliminate Tk font
+  handle leaks during resize; properly lay out rows with >2 widgets (e.g. label
+  + entry + action button) without dropping trailing controls; resolve style
+  fonts using `widget.winfo_class()` for both TCheckbutton and TRadiobutton.
+- bind_local_scroll: skip native scrollable children (Listbox, Treeview, Text),
+  use `add="+"` without clobbering existing bindings, normalize Windows/macOS
+  mousewheel delta, and avoid swallowing wheel events when canvas cannot scroll.
+- set_tooltip: clamp tooltip coordinates inside virtual screen bounds, guard
+  against duplicate bindings on the same widget and TclError on teardown, and
+  add a subtle border for contrast against light surfaces.
+- enforce_paned_minimums: shared DRY helper for Comparison & Transfer Explorer
+  PanedWindow sash clamping.
+"""
 
 import os
 from pathlib import Path
@@ -10,12 +26,12 @@ try:
     from cgyro_ui_language import get_language
     from cgyro_fonts import gui_font_family, configure_plot_fonts
     from cgyro_ui_paper import paper_palette, install_surfaces
-    from cgyro_ui_dropdown import install_popup_style, attach_action_menu
+    from cgyro_ui_dropdown import install_popup_style, attach_action_menu, compute_popup_position
 except ImportError:
     from .cgyro_ui_language import get_language
     from .cgyro_fonts import gui_font_family, configure_plot_fonts
     from .cgyro_ui_paper import paper_palette, install_surfaces
-    from .cgyro_ui_dropdown import install_popup_style, attach_action_menu
+    from .cgyro_ui_dropdown import install_popup_style, attach_action_menu, compute_popup_position
 
 
 # Radix steps: 1/2 surfaces, 3/4/5 controls, 6/7/8 borders, 9/10 accent,
@@ -72,8 +88,6 @@ def _apply_palette(root, style, fonts, p):
     style.configure("TFrame", background=bg)
     style.configure("TLabel", background=bg, foreground=fg)
     style.configure("Popover.TLabel", background=p.get('page', p['surface']), foreground=fg)
-    # Native image surfaces draw a thin outline, emphasized on focus. Scientific
-    # figures are never themed.
     for name in ("TEntry", "TCombobox", "TSpinbox"):
         style.configure(name, padding=(8, 4), borderwidth=0, relief="flat",
                         fieldbackground=p["surface"], background=bg, lightcolor=bg, darkcolor=bg,
@@ -93,7 +107,7 @@ def _apply_palette(root, style, fonts, p):
                         anchor="w" if disclosure else "center", arrowcolor=fg, focusthickness=1,
                         focuscolor=fg)
         style.map(name, background=[("disabled", p["disabled_bg"]),
-                  ("pressed", p["surface_active"]), ("active", p["surface_hover"])],
+                                    ("pressed", p["surface_active"]), ("active", p["surface_hover"])],
                   foreground=[("disabled", p["disabled_fg"]),
                               ("!disabled", fg)])
     for name in ("TCheckbutton", "TRadiobutton"):
@@ -102,7 +116,7 @@ def _apply_palette(root, style, fonts, p):
                         lowerbordercolor=p["border"], background=bg)
         style.map(name, foreground=[("disabled", p["disabled_fg"])],
                   background=[("active", bg)], indicatorbackground=[("disabled", p["disabled_bg"]),
-                  ("selected", p["surface_active"]), ("active", p["surface_hover"])],
+                                                                    ("selected", p["surface_active"]), ("active", p["surface_hover"])],
                   indicatorforeground=[("disabled", p["disabled_fg"]), ("selected", fg)])
     style.configure("TNotebook", borderwidth=0, tabmargins=0)
     style.configure("TNotebook.Tab", padding=(8, 4), background=bg, borderwidth=0)
@@ -111,7 +125,7 @@ def _apply_palette(root, style, fonts, p):
     style.configure("Treeview", rowheight=fonts["body"].metrics("linespace") + 8,
                     background=p["surface"], fieldbackground=p["surface"], borderwidth=0)
     style.map("Treeview", background=[("selected", p["tree_select_bg"])],
-              foreground=[("selected", p["tree_select_fg"])])
+                 foreground=[("selected", p["tree_select_fg"])])
     style.configure("Treeview.Heading", font=fonts["section"], padding=(6, 5),
                     background=p["surface_alt"], borderwidth=0, relief="flat")
     style.map("Treeview.Heading", background=[("active", p["surface_hover"])])
@@ -143,9 +157,13 @@ def style_toolbar(toolbar):
     p = configure_theme(toolbar._root())["palette"]
     def visit(widget):
         options = widget.keys()
-        values = {key: value for key, value in dict(background=p["bg"], foreground=p["fg"],
-                  activebackground=p["surface_hover"], activeforeground=p["fg"],
-                  selectcolor=p["surface_active"], relief="flat", borderwidth=0).items() if key in options}
+        values = {
+            key: value for key, value in dict(
+                background=p["bg"], foreground=p["fg"],
+                activebackground=p["surface_hover"], activeforeground=p["fg"],
+                selectcolor=p["surface_active"], relief="flat", borderwidth=0,
+            ).items() if key in options
+        }
         if values:
             widget.configure(**values)
         for child in widget.winfo_children():
@@ -156,27 +174,59 @@ def style_toolbar(toolbar):
 
 
 def set_tooltip(widget, chinese, english):
-    """Offer optional field help on hover or keyboard focus, with no animation."""
-    state = {"after": None, "window": None}
+    """Offer optional field help on hover or keyboard focus, clamped to screen bounds."""
+    existing = getattr(widget, "_cgyro_tooltip_state", None)
+    if existing is not None:
+        existing["chinese"] = chinese
+        existing["english"] = english
+        return
+
+    state = {"after": None, "window": None, "chinese": chinese, "english": english}
+    widget._cgyro_tooltip_state = state
+
     def hide(_event=None):
         if state["after"]:
-            widget.after_cancel(state["after"])
+            try:
+                widget.after_cancel(state["after"])
+            except tk.TclError:
+                pass
             state["after"] = None
         if state["window"]:
-            state["window"].destroy()
+            try:
+                state["window"].destroy()
+            except tk.TclError:
+                pass
             state["window"] = None
+
     def show():
         state["after"] = None
         if not widget.winfo_exists():
             return
+        palette = configure_theme(widget._root())["palette"]
         window = state["window"] = tk.Toplevel(widget)
         window.wm_overrideredirect(True)
-        window.geometry(f"+{widget.winfo_rootx()}+{widget.winfo_rooty()+widget.winfo_height()+4}")
-        ttk.Label(window, text=ui_text(widget._root(), chinese, english),
-                  padding=(16, 12), wraplength=320, style='Popover.TLabel').pack()
+        window.configure(background=palette["border"], highlightthickness=0)
+        label = ttk.Label(
+            window, text=ui_text(widget._root(), state["chinese"], state["english"]),
+            padding=(12, 8), wraplength=320, style="Popover.TLabel",
+        )
+        label.pack(padx=1, pady=1)
+        window.update_idletasks()
+        tip_w = max(1, window.winfo_reqwidth())
+        tip_h = max(1, window.winfo_reqheight())
+        x, y = compute_popup_position(
+            widget.winfo_rootx(), widget.winfo_rooty(), widget.winfo_height() + 4,
+            tip_w, tip_h,
+            max(window.winfo_vrootwidth(), window.winfo_screenwidth()),
+            max(window.winfo_vrootheight(), window.winfo_screenheight()),
+            vroot_x=window.winfo_vrootx(), vroot_y=window.winfo_vrooty(),
+        )
+        window.geometry(f"+{x}+{y}")
+
     def schedule(_event=None):
         hide()
         state["after"] = widget.after(600, show)
+
     for event in ("<Enter>", "<FocusIn>"):
         widget.bind(event, schedule, add="+")
     for event in ("<Leave>", "<FocusOut>", "<ButtonPress>", "<Destroy>"):
@@ -198,8 +248,6 @@ def configure_theme(root, mode=None):
         return theme
 
     family, cjk = gui_font_family(root)
-    # Use the host's UI sans when available; bundled Noto remains the CJK fallback
-    # on Linux and systems without a suitable installed interface family.
     platform = root.tk.call('tk', 'windowingsystem')
     preferred = {'win32': ('Segoe UI',), 'aqua': ('PingFang SC', 'Helvetica Neue')}.get(platform, ())
     if preferred:
@@ -207,8 +255,6 @@ def configure_theme(root, mode=None):
         family = next((available[name.casefold()] for name in preferred if name.casefold() in available), family)
     configure_plot_fonts()
     fonts = {}
-    # Three logical pixel sizes from design.md. Negative Tk sizes are device pixels;
-    # scale with DPI, retaining the 12 px minimum on low-DPI remote desktops.
     factor = max(1., float(root.tk.call('tk', 'scaling')) / (4 / 3))
     small, body, title = (-round(size * factor) for size in (12, 14, 16))
     font_specs = (
@@ -228,7 +274,6 @@ def configure_theme(root, mode=None):
 
     for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkTooltipFont",
                  "TkCaptionFont", "TkSmallCaptionFont", "TkIconFont"):
-        # nametofont(root=...) is not available in Python 3.9.
         tkfont.Font(root=root, name=name, exists=True).configure(family=family, size=body)
     tkfont.Font(root=root, name="TkFixedFont", exists=True).configure(size=body)
 
@@ -260,26 +305,46 @@ def ui_text(root, chinese, english):
     return get_language(root).pair(chinese, english)
 
 
+def enforce_paned_minimums(paned, left_min=320, right_min=380):
+    """Clamp horizontal PanedWindow sash so neither pane collapses or clips controls."""
+    if not paned.winfo_exists():
+        return
+    width = paned.winfo_width()
+    if width <= 1 or len(paned.panes()) < 2:
+        return
+    max_left = max(left_min, width - right_min)
+    try:
+        current = paned.sashpos(0)
+    except tk.TclError:
+        return
+    wanted = min(max(left_min, current), max_left)
+    if current != wanted:
+        try:
+            paned.sashpos(0, wanted)
+        except tk.TclError:
+            pass
+
+
 def wrapped_text(text, font, width):
+    """Wrap both space-delimited Latin text and CJK characters to fit `width` px."""
+    max_width = max(40, int(width))
     lines = []
-    for paragraph in text.split("\n"):
+    for paragraph in str(text).split("\n"):
         line = ""
-        # Break Latin text at words, CJK text at characters.
-        words = paragraph.split(" ") if " " in paragraph else list(paragraph)
-        separator = " " if " " in paragraph else ""
-        for word in words:
-            candidate = line + (separator if line else "") + word
-            if line and font.measure(candidate) > width:
-                lines.append(line)
-                line = word
+        for token in re.findall(r"[\u3400-\u9fff]|[^\s\u3400-\u9fff]+|\s+", paragraph):
+            candidate = line + token
+            if font.measure(candidate) > max_width and line.strip():
+                lines.append(line.rstrip())
+                line = token.lstrip()
             else:
                 line = candidate
-        lines.append(line)
+        lines.append(line.rstrip())
     return "\n".join(lines)
 
 
 class FormLayout:
     """Lay out complete fields together; reflow without replacing widgets/state."""
+
     def __init__(self, parent):
         self.parent, self.rows, self._pending, self._key = parent, [], None, None
         parent._cgyro_form = self
@@ -287,6 +352,11 @@ class FormLayout:
 
     def set_rows(self, rows):
         self.rows = [tuple(row) if isinstance(row, (list, tuple)) else (row,) for row in rows]
+        self._key = None
+        self.schedule()
+
+    def refresh_texts(self):
+        """Force re-measurement after an in-place language or font change."""
         self._key = None
         self.schedule()
 
@@ -300,17 +370,53 @@ class FormLayout:
         while i < len(widgets):
             widget = widgets[i]
             if (widget.winfo_class() == "TLabel" and i + 1 < len(widgets)
-                    and widgets[i + 1].winfo_class() in ("TEntry", "TCombobox", "TMenubutton", "TSpinbox")):
-                rows.append((widget, widgets[i + 1]))
-                i += 2
+                    and widgets[i + 1].winfo_class() in ("TEntry", "TCombobox", "TMenubutton", "TSpinbox")
+                    and int(widget.grid_info()["row"]) == int(widgets[i + 1].grid_info()["row"])):
+                base_row = int(widget.grid_info()["row"])
+                group = [widget, widgets[i + 1]]
+                j = i + 2
+                while j < len(widgets) and int(widgets[j].grid_info()["row"]) == base_row:
+                    # A second label starts a separate field (kx/ky, species,
+                    # etc.), not an action belonging to the preceding entry.
+                    if widgets[j].winfo_class() == "TLabel":
+                        break
+                    group.append(widgets[j])
+                    j += 1
+                rows.append(tuple(group))
+                i = j
             else:
                 rows.append(widget)
                 i += 1
         self.set_rows(rows)
 
     def schedule(self, _event=None):
-        if self._pending is None:
+        if self._pending is None and self.parent.winfo_exists():
             self._pending = self.parent._root().after_idle(self._layout)
+
+    def _cached_font(self, widget, default_font):
+        style_font = ttk.Style(widget).lookup(widget.cget("style") or widget.winfo_class(), "font")
+        if not style_font:
+            return default_font
+        root = widget._root()
+        cache = getattr(root, "_cgyro_form_font_cache", None)
+        if cache is None:
+            cache = {}
+            root._cgyro_form_font_cache = cache
+        key = str(style_font)
+        if key not in cache:
+            try:
+                cache[key] = tkfont.Font(root=root, name=key, exists=True)
+            except tk.TclError:
+                cache[key] = tkfont.Font(root=root, font=style_font)
+        return cache[key]
+
+    def _resolve_source_text(self, widget):
+        """Sync `_form_text` if the caller updated widget text (e.g., on language switch)."""
+        current = str(widget.cget("text"))
+        last_wrapped = getattr(widget, "_form_last_wrapped", None)
+        if not hasattr(widget, "_form_text") or (last_wrapped is not None and current != last_wrapped):
+            widget._form_text = current
+        return widget._form_text
 
     def _layout(self):
         self._pending = None
@@ -318,55 +424,80 @@ class FormLayout:
             return
         width = max(80, self.parent.winfo_width() - 24)
         font = tkfont.Font(root=self.parent, name="TkDefaultFont", exists=True)
-        key = (width, tuple(tuple(str(w) for w in row) for row in self.rows),
-               tuple(font.actual().items()))
+        text_sig = tuple(
+            tuple(str(w.cget("text")) if w.winfo_class() in ("TCheckbutton", "TRadiobutton", "TLabel") else "" for w in row)
+            for row in self.rows
+        )
+        key = (
+            width,
+            tuple(tuple(str(w) for w in row) for row in self.rows),
+            text_sig,
+            tuple(font.actual().items()),
+        )
         if key == self._key:
             return
         self._key = key
+
         pairs = [row for row in self.rows if len(row) > 1]
         label_width = max([font.measure(str(row[0].cget("text"))) for row in pairs] or [0])
         stacked = width < min(label_width, font.measure("M") * 14) + font.measure("0") * 17 + 30
-        for col in range(max(4, self.parent.grid_size()[0])):
+        max_cols = max([2] + [len(row) for row in self.rows])
+
+        for col in range(max(4, max_cols, self.parent.grid_size()[0])):
             self.parent.columnconfigure(col, weight=0, minsize=0, uniform="")
         self.parent.columnconfigure(0 if stacked else 1, weight=1)
         if not stacked:
-            self.parent.columnconfigure(0, minsize=int(width * .32))
+            self.parent.columnconfigure(0, minsize=int(width * 0.32))
+
         y = 0
         for row in self.rows:
             if len(row) == 1:
                 widget = row[0]
                 if widget.winfo_class() in ("TCheckbutton", "TRadiobutton"):
-                    if not hasattr(widget, "_form_text"):
-                        widget._form_text = str(widget.cget("text"))
-                    style_font = ttk.Style(widget).lookup(widget.cget("style") or "TCheckbutton", "font")
-                    check_font = tkfont.Font(root=widget, font=style_font) if style_font else font
-                    widget.configure(text=wrapped_text(widget._form_text, check_font, width - 32))
+                    src = self._resolve_source_text(widget)
+                    check_font = self._cached_font(widget, font)
+                    wrapped = wrapped_text(src, check_font, width - 32)
+                    widget._form_last_wrapped = wrapped
+                    widget.configure(text=wrapped)
                 elif widget.winfo_class() == "TLabel":
                     widget.configure(wraplength=width)
-                widget.grid(row=y, column=0, columnspan=2, rowspan=1, sticky="ew", padx=0, pady=4)
+                widget.grid(row=y, column=0, columnspan=max_cols, rowspan=1, sticky="ew", padx=0, pady=4)
                 y += 1
             else:
-                label, control = row[:2]
-                label.configure(wraplength=width if stacked else max(50, int(width * .32) - 10))
-                label.grid(
-                    row=y,
-                    column=0,
-                    columnspan=2 if stacked else 1,
-                    rowspan=1,
-                    sticky="w",
-                    padx=(0, 10),
-                    pady=(7, 2) if stacked else 4,
-                )
-                control.grid(
-                    row=y + 1 if stacked else y,
-                    column=0 if stacked else 1,
-                    columnspan=2 if stacked else 1,
-                    rowspan=1,
-                    sticky="ew",
-                    padx=0,
-                    pady=4,
-                )
-                y += 2 if stacked else 1
+                label, control = row[0], row[1]
+                extras = row[2:]
+                label.configure(wraplength=width if stacked else max(50, int(width * 0.32) - 10))
+                if stacked:
+                    label.grid(
+                        row=y, column=0, columnspan=max_cols, rowspan=1,
+                        sticky="w", padx=0, pady=(7, 2),
+                    )
+                    control.grid(
+                        row=y + 1, column=0, columnspan=max(1, max_cols - len(extras)),
+                        rowspan=1, sticky="ew", padx=0, pady=4,
+                    )
+                    for idx, extra in enumerate(extras):
+                        extra.grid(
+                            row=y + 1, column=max(1, max_cols - len(extras)) + idx,
+                            columnspan=1, rowspan=1, sticky="e", padx=(6, 0), pady=4,
+                        )
+                    y += 2
+                else:
+                    label.grid(
+                        row=y, column=0, columnspan=1, rowspan=1,
+                        sticky="w", padx=(0, 10), pady=4,
+                    )
+                    ctrl_span = max(1, max_cols - 1 - len(extras))
+                    control.grid(
+                        row=y, column=1, columnspan=ctrl_span, rowspan=1,
+                        sticky="ew", padx=0, pady=4,
+                    )
+                    for idx, extra in enumerate(extras):
+                        extra.grid(
+                            row=y, column=1 + ctrl_span + idx,
+                            columnspan=1, rowspan=1, sticky="e", padx=(6, 0), pady=4,
+                        )
+                    y += 1
 
 
 class CollapsibleSection(ttk.Frame):
@@ -381,7 +512,7 @@ class CollapsibleSection(ttk.Frame):
         self._sync()
 
     def _sync(self):
-        self.button.configure(text=("▾  " if self.expanded else "▸  ") + self.title)
+        self.button.configure(text=("▾ " if self.expanded else "▸ ") + self.title)
         if self.expanded:
             self._divider.grid(row=1, column=0, sticky="ew", pady=(0, 2))
             self.body.grid(row=2, column=0, sticky="ew")
@@ -396,17 +527,48 @@ class CollapsibleSection(ttk.Frame):
         self._sync()
 
 
+_NATIVE_SCROLL_CLASSES = frozenset({"Listbox", "Text", "Treeview"})
+
+
+def _wheel_steps(event):
+    """Convert platform mousewheel events into normalized canvas scroll units."""
+    num = getattr(event, "num", None)
+    if num == 4:
+        return -2
+    if num == 5:
+        return 2
+    delta = getattr(event, "delta", 0)
+    if not delta:
+        return 0
+    if abs(delta) >= 120:
+        return -int(round(delta / 60.0))
+    return -1 if delta > 0 else 1
+
+
 def bind_local_scroll(widget, canvas):
-    """Consume wheel events locally, including comboboxes; never bind_all."""
+    """Consume wheel events locally without hijacking nested scrollable widgets."""
     def scroll(event):
-        if canvas.yview() != (0., 1.):
-            up = getattr(event, "num", None) == 4 or getattr(event, "delta", 0) > 0
-            canvas.yview_scroll(-2 if up else 2, "units")
-        return "break"
-    for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-        widget.bind(sequence, scroll)
+        if not canvas.winfo_exists() or canvas.yview() == (0.0, 1.0):
+            return None
+        steps = _wheel_steps(event)
+        if steps:
+            canvas.yview_scroll(steps, "units")
+            return "break"
+        return None
+
+    # Reflow can add labels after the first pass; update their bindings without
+    # accumulating callbacks on controls that already use this canvas.
+    if getattr(widget, "_cgyro_scroll_canvas", None) is not canvas:
+        for sequence, binding in getattr(widget, "_cgyro_scroll_bindings", {}).items():
+            widget.unbind(sequence, binding)
+        widget._cgyro_scroll_canvas = canvas
+        widget._cgyro_scroll_bindings = {
+            sequence: widget.bind(sequence, scroll, add="+")
+            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>")
+        }
     for child in widget.winfo_children():
-        # Formula viewports own their scrolling, rather than moving the form.
+        if child.winfo_class() in _NATIVE_SCROLL_CLASSES:
+            continue
         target = child if isinstance(child, tk.Canvas) and hasattr(child, "_formula_window_id") else canvas
         bind_local_scroll(child, target)
 
