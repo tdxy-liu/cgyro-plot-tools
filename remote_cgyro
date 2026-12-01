@@ -36,6 +36,10 @@ setup_utf8_locale() {
 }
 
 setup_utf8_locale
+REMOTE_CONFIG_FILE="${CGYRO_REMOTE_CONFIG:-${HOME}/.config/cgyro/remote.env}"
+if [ -f "$REMOTE_CONFIG_FILE" ]; then
+    source "$REMOTE_CONFIG_FILE"
+fi
 
 # ================= 参数校验区 =================
 SCRIPT_NAME=${0##*/}
@@ -271,25 +275,25 @@ fi
 echo "解析地域路由: [$REGION] ..."
 
 if [ "$REGION" = "HF" ]; then
-    TARGET_HOST="hfeshell.nscc-hf.cn" # 替换为合肥节点的真实IP/域名
-    TARGET_PORT="65062"
-    TARGET_DIR="/public/home/jinyue_liu/CGYRO/REMOTE"
-    SLURM_SCRIPT="/public/home/jinyue_liu/bin/Slurm_script/batch_HF.sh"
-    SSH_KEY="/public/home/jinyue_liu/bin/Slurm_script/hf_rsa.txt"
+    TARGET_HOST="${CGYRO_HF_HOST:-hfeshell.nscc-hf.cn}" # 替换为合肥节点的真实IP/域名
+    TARGET_PORT="${CGYRO_HF_PORT:-65062}"
+    TARGET_DIR="${CGYRO_HF_TARGET_DIR:-/public/home/jinyue_liu/CGYRO/REMOTE}"
+    SLURM_SCRIPT="${CGYRO_HF_SLURM_SCRIPT:-/public/home/jinyue_liu/bin/Slurm_script/batch_HF.sh}"
+    SSH_KEY="${CGYRO_HF_SSH_KEY:-/public/home/jinyue_liu/bin/Slurm_script/hf_rsa.txt}"
     echo "提交合肥超算中心"
 elif [ "$REGION" = "SD" ]; then
     TARGET_HOST="qdeshell.hpccube.com" # 替换为山东巢湖明月节点的真实IP
     TARGET_PORT="65032"
     TARGET_DIR="/work/home/jinyue_liu/CGYRO/REMOTE"
     SLURM_SCRIPT="/public/home/jinyue_liu/bin/Slurm_script/batch_SD.sh"
-    SSH_KEY="/public/home/jinyue_liu/bin/Slurm_script/sd_rsa.txt"
+    SSH_KEY="${CGYRO_SD_SSH_KEY:-/public/home/jinyue_liu/bin/Slurm_script/sd_rsa.txt}"
     echo "提交山东超算中心"
 elif [ "$REGION" = "TY" ]; then
     TARGET_HOST="tycs2.hpccube.com" # 替换为太原节点的真实IP
     TARGET_PORT="65141"
     TARGET_DIR="/work/home/jinyue_liu/CGYRO/REMOTE"
     SLURM_SCRIPT="/public/home/jinyue_liu/bin/Slurm_script/batch_TY.sh"
-    SSH_KEY="/public/home/jinyue_liu/bin/Slurm_script/ty_rsa.txt"
+    SSH_KEY="${CGYRO_TY_SSH_KEY:-/public/home/jinyue_liu/bin/Slurm_script/ty_rsa.txt}"
     echo "提交太原超算中心"
 else
     echo "未知的地域代码 '$REGION'！"
@@ -315,7 +319,7 @@ DYNAMIC_JOB_NAME="CGYRO_${REGION}_${TIME_STAMP}"
 REMOTE_RUN_DIR="${TARGET_DIR}/${DYNAMIC_JOB_NAME}"
 REMOTE_SLURM_SCRIPT="${REMOTE_RUN_DIR}/${SLURM_SCRIPT_NAME}"
 LOCAL_RESULTS_DIR="$LOCAL_DIR"
-SBATCH_ARGS="--job-name=${DYNAMIC_JOB_NAME} --nodes=${NODE_COUNT} --ntasks=${MPI_COUNT}"
+SBATCH_ARGS=("--job-name=${DYNAMIC_JOB_NAME}" "--nodes=${NODE_COUNT}" "--ntasks=${MPI_COUNT}")
 
 if [ "$PULL_ONLY" -eq 0 ] && [ -n "$REMOTE_RUN_DIR_OVERRIDE" ]; then
     REMOTE_RUN_DIR="$REMOTE_RUN_DIR_OVERRIDE"
@@ -323,11 +327,11 @@ if [ "$PULL_ONLY" -eq 0 ] && [ -n "$REMOTE_RUN_DIR_OVERRIDE" ]; then
 fi
 
 if [ -n "$WALL_TIME" ]; then
-    SBATCH_ARGS="${SBATCH_ARGS} --time=${WALL_TIME}"
+    SBATCH_ARGS+=("--time=${WALL_TIME}")
 fi
 
 if [ "$REGION" = "SD" ]; then
-    SBATCH_ARGS="${SBATCH_ARGS} --gpus-per-node=${GPU_PER_NODE}"
+    SBATCH_ARGS+=("--gpus-per-node=${GPU_PER_NODE}")
 fi
 
 if [ "$PULL_ONLY" -eq 0 ] && [ ! -f "$SLURM_SCRIPT" ]; then
@@ -374,7 +378,7 @@ fi
 chmod 600 "$SSH_KEY" 2>/dev/null || true
 
 SSH_OPTS=(-i "$SSH_KEY" -o IdentitiesOnly=yes -o ConnectTimeout=20 -p "$TARGET_PORT")
-RSYNC_SSH="ssh -i $SSH_KEY -o IdentitiesOnly=yes -o ConnectTimeout=20 -p $TARGET_PORT"
+printf -v RSYNC_SSH 'ssh -i %q -o IdentitiesOnly=yes -o ConnectTimeout=20 -p %q' "$SSH_KEY" "$TARGET_PORT"
 RETRY_MAX=5
 RETRY_DELAY=30
 
@@ -536,7 +540,7 @@ push_remote_files() {
 }
 
 query_existing_job_id_by_name() {
-    ssh "${SSH_OPTS[@]}" "$TARGET_HOST" "squeue -h -n ${DYNAMIC_JOB_NAME} -o %A 2>/dev/null | awk 'NF {print \$1; exit}'; if command -v sacct >/dev/null 2>&1; then sacct -n -X --name=${DYNAMIC_JOB_NAME} -o JobIDRaw 2>/dev/null | awk 'NF {print \$1; exit}'; fi" 2>/dev/null | awk 'NF {print $1; exit}'
+    ssh "${SSH_OPTS[@]}" "$TARGET_HOST" "squeue -h -n $(printf '%q' "$DYNAMIC_JOB_NAME") -o %A 2>/dev/null | awk 'NF {print \$1; exit}'; if command -v sacct >/dev/null 2>&1; then sacct -n -X --name=$(printf '%q' "$DYNAMIC_JOB_NAME") -o JobIDRaw 2>/dev/null | awk 'NF {print \$1; exit}'; fi" 2>/dev/null | awk 'NF {print $1; exit}'
 }
 
 submit_remote_job() {
@@ -548,7 +552,7 @@ submit_remote_job() {
         return 0
     fi
 
-    if ! submit_output=$(ssh "${SSH_OPTS[@]}" "$TARGET_HOST" "cd -- $(printf '%q' "$REMOTE_RUN_DIR") && sbatch ${SBATCH_ARGS} $(printf '%q' "./${SLURM_SCRIPT_NAME}")" 2>&1); then
+    if ! submit_output=$(ssh "${SSH_OPTS[@]}" "$TARGET_HOST" "cd -- $(printf '%q' "$REMOTE_RUN_DIR") && sbatch$(printf ' %q' "${SBATCH_ARGS[@]}") $(printf '%q' "./${SLURM_SCRIPT_NAME}")" 2>&1); then
         existing_job_id=$(query_existing_job_id_by_name)
         if [ -n "$existing_job_id" ]; then
             echo "提交连接异常，但已找到同名任务: $existing_job_id" >&2
