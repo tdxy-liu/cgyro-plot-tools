@@ -52,7 +52,7 @@ def install_popup_style(root, style, fonts, palette):
         fonts, p = root._cgyro_popup_theme
         try:
             options = dict(background=p.get('page', p['surface']), foreground=p['fg'],
-                           font=fonts['body'], borderWidth=0, relief='flat')
+                           font=fonts['body'], borderwidth=0, relief='flat')
             if root.tk.call(widget, 'cget', '-type') == 'menubar':
                 options['background'] = p['bg']
             else:

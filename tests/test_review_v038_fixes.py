@@ -1,52 +1,16 @@
-"""Regression tests for cgyro-plot-tools v0.3.8 GUI layout & version fallback fixes.
-
-Runs cleanly both with Tk installed and in headless CI containers without python3-tk.
-"""
-import ast
-import importlib.util
+"""Display-independent checks for the GUI review fixes, using real modules."""
+import importlib
 from pathlib import Path
-import sys
 import types
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _ensure_tkinter_stub():
-    if 'tkinter' in sys.modules:
-        return
-    try:
-        import tkinter  # noqa: F401
-    except ModuleNotFoundError:
-        tk_mod = types.ModuleType('tkinter')
-        tk_mod.TclError = RuntimeError
-        tk_mod.Canvas = type('Canvas', (), {})
-        tk_mod.Toplevel = type('Toplevel', (), {})
-        font_mod = types.ModuleType('tkinter.font')
-        font_mod.Font = type('Font', (), {})
-        ttk_mod = types.ModuleType('tkinter.ttk')
-        ttk_mod.Frame = type('Frame', (), {})
-        ttk_mod.Style = type('Style', (), {})
-        tk_mod.font = font_mod
-        tk_mod.ttk = ttk_mod
-        sys.modules['tkinter'] = tk_mod
-        sys.modules['tkinter.font'] = font_mod
-        sys.modules['tkinter.ttk'] = ttk_mod
-
-
-def _load_module(name, path):
-    _ensure_tkinter_stub()
-    spec = importlib.util.spec_from_file_location(name, str(path))
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
 class TestDropdownPositioning(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.dropdown = _load_module('cgyro_ui_dropdown', REPO_ROOT / 'cgyro_ui_dropdown.py')
+        cls.dropdown = importlib.import_module('cgyro_ui_dropdown')
 
     def test_multi_monitor_negative_x_not_snapped_to_primary(self):
         x, y = self.dropdown.compute_popup_position(
@@ -76,19 +40,7 @@ class TestDropdownPositioning(unittest.TestCase):
 class TestCommonLayoutAndVersionSync(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        _ensure_tkinter_stub()
-        for mod_name, attrs in (
-            ('cgyro_ui_language', {'get_language': lambda _r: types.SimpleNamespace(pair=lambda zh, en: zh)}),
-            ('cgyro_fonts', {'gui_font_family': lambda _r: ('DejaVu Sans', True), 'configure_plot_fonts': lambda: None}),
-            ('cgyro_ui_paper', {'paper_palette': lambda: {'bg': '#fff', 'surface': '#f9f9f9', 'fg': '#111', 'border': '#ccc'}, 'install_surfaces': lambda *a: None}),
-            ('cgyro_ui_palette', {'RADIX': {'dark': {'slate': ['#111'] * 12, 'blue': ['#11f'] * 12, 'amber': ['#fa0'] * 12, 'red': ['#f00'] * 12}}}),
-        ):
-            m = types.ModuleType(mod_name)
-            for k, v in attrs.items():
-                setattr(m, k, v)
-            sys.modules[mod_name] = m
-        _load_module('cgyro_ui_dropdown', REPO_ROOT / 'cgyro_ui_dropdown.py')
-        cls.common = _load_module('cgyro_ui_common', REPO_ROOT / 'cgyro_ui_common.py')
+        cls.common = importlib.import_module('cgyro_ui_common')
 
     def test_wheel_steps_windows_and_linux_and_macos(self):
         self.assertEqual(self.common._wheel_steps(types.SimpleNamespace(num=4)), -2)
@@ -126,13 +78,17 @@ class TestCommonLayoutAndVersionSync(unittest.TestCase):
         self.assertEqual(sash[0], 540)
 
     def test_default_version_matches_version_file(self):
+        from cgyro_update import DEFAULT_VERSION
         version_text = (REPO_ROOT / 'VERSION').read_text(encoding='utf-8').strip()
-        update_src = (REPO_ROOT / 'cgyro_update.py').read_text(encoding='utf-8')
-        self.assertIn(f'DEFAULT_VERSION = "{version_text}"', update_src)
+        self.assertEqual(DEFAULT_VERSION, version_text)
 
-    def test_syntax_of_updated_ui_modules(self):
-        for name in ('cgyro_ui_dropdown.py', 'cgyro_ui_common.py'):
-            ast.parse((REPO_ROOT / name).read_text(encoding='utf-8'))
+    def test_gui_entry_points_and_help_remain_importable(self):
+        from cgyro_comparison import CGYRO_Comparison
+        from cgyro_fullt_trace_ui import FullTTraceApp
+        from cgyro_ui_common import show_interface_guide
+        from cgyro_ui_language import LocalizedCombobox
+        for entry in (CGYRO_Comparison, FullTTraceApp, show_interface_guide, LocalizedCombobox):
+            self.assertTrue(callable(entry))
 
 
 if __name__ == '__main__':

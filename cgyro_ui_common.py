@@ -370,11 +370,16 @@ class FormLayout:
         while i < len(widgets):
             widget = widgets[i]
             if (widget.winfo_class() == "TLabel" and i + 1 < len(widgets)
-                    and widgets[i + 1].winfo_class() in ("TEntry", "TCombobox", "TMenubutton", "TSpinbox")):
+                    and widgets[i + 1].winfo_class() in ("TEntry", "TCombobox", "TMenubutton", "TSpinbox")
+                    and int(widget.grid_info()["row"]) == int(widgets[i + 1].grid_info()["row"])):
                 base_row = int(widget.grid_info()["row"])
                 group = [widget, widgets[i + 1]]
                 j = i + 2
                 while j < len(widgets) and int(widgets[j].grid_info()["row"]) == base_row:
+                    # A second label starts a separate field (kx/ky, species,
+                    # etc.), not an action belonging to the preceding entry.
+                    if widgets[j].winfo_class() == "TLabel":
+                        break
                     group.append(widgets[j])
                     j += 1
                 rows.append(tuple(group))
@@ -551,10 +556,149 @@ def bind_local_scroll(widget, canvas):
             return "break"
         return None
 
-    for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-        widget.bind(sequence, scroll, add="+")
+    # Reflow can add labels after the first pass; update their bindings without
+    # accumulating callbacks on controls that already use this canvas.
+    if getattr(widget, "_cgyro_scroll_canvas", None) is not canvas:
+        for sequence, binding in getattr(widget, "_cgyro_scroll_bindings", {}).items():
+            widget.unbind(sequence, binding)
+        widget._cgyro_scroll_canvas = canvas
+        widget._cgyro_scroll_bindings = {
+            sequence: widget.bind(sequence, scroll, add="+")
+            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>")
+        }
     for child in widget.winfo_children():
         if child.winfo_class() in _NATIVE_SCROLL_CLASSES:
             continue
         target = child if isinstance(child, tk.Canvas) and hasattr(child, "_formula_window_id") else canvas
         bind_local_scroll(child, target)
+
+
+_INLINE_MD_RE = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*)")
+
+
+def _insert_markdown_inline(view, text, base_tags=()):
+    pos = 0
+    for match in _INLINE_MD_RE.finditer(text):
+        if match.start() > pos:
+            view.insert("end", text[pos:match.start()], base_tags)
+        token = match.group(0)
+        if token.startswith("`") and token.endswith("`"):
+            view.insert("end", " " + token[1:-1] + " ", base_tags + ("code",))
+        elif token.startswith("**") and token.endswith("**"):
+            view.insert("end", token[2:-2], base_tags + ("bold",))
+        pos = match.end()
+    if pos < len(text):
+        view.insert("end", text[pos:], base_tags)
+
+
+def _render_guide_markdown(view, content):
+    in_code_block = False
+    for raw_line in content.splitlines():
+        stripped = raw_line.strip()
+        if stripped.startswith("```"):
+            in_code_block = not in_code_block
+            continue
+        if in_code_block:
+            view.insert("end", raw_line + "\n", ("codeblock",))
+            continue
+        if stripped.startswith("### "):
+            view.insert("end", stripped[4:] + "\n", ("h3",))
+        elif stripped.startswith("## "):
+            view.insert("end", stripped[3:] + "\n", ("h2",))
+        elif stripped.startswith("# "):
+            view.insert("end", stripped[2:] + "\n", ("h1",))
+        elif stripped.startswith(("- ", "* ")):
+            view.insert("end", "• ", ("bullet",))
+            _insert_markdown_inline(view, stripped[2:], ("bullet",))
+            view.insert("end", "\n", ("bullet",))
+        elif not stripped:
+            view.insert("end", "\n", ("spacer",))
+        else:
+            _insert_markdown_inline(view, raw_line, ("body",))
+            view.insert("end", "\n", ("body",))
+
+
+def show_interface_guide(root):
+    """Open the current UI guide without launching a browser."""
+    theme = configure_theme(root)
+    p = theme["palette"]
+    fonts = theme["fonts"]
+
+    window = tk.Toplevel(root)
+    title_text = ui_text(root, "界面与语言说明", "Interface and language guide")
+    window.title(title_text)
+    window.geometry("860x640")
+    window.minsize(560, 400)
+    window.configure(background=p["bg"])
+    window.rowconfigure(1, weight=1)
+    window.columnconfigure(0, weight=1)
+
+    header = ttk.Frame(window, padding=(24, 16, 24, 12))
+    header.grid(row=0, column=0, sticky="ew")
+    header.columnconfigure(0, weight=1)
+    ttk.Label(header, text=title_text, style="AppTitle.TLabel").grid(row=0, column=0, sticky="w")
+    ttk.Separator(header, orient="horizontal").grid(row=1, column=0, sticky="ew", pady=(10, 0))
+
+    body = ttk.Frame(window, padding=(24, 4, 24, 12))
+    body.grid(row=1, column=0, sticky="nsew")
+    body.rowconfigure(0, weight=1)
+    body.columnconfigure(0, weight=1)
+
+    view = tk.Text(
+        body,
+        wrap="word",
+        padx=24,
+        pady=16,
+        relief="flat",
+        background=p.get('page', p['surface']),
+        foreground=p["fg"],
+        highlightthickness=1,
+        highlightbackground=p["border"],
+        highlightcolor=p["border"],
+        spacing2=3,
+    )
+    view.grid(row=0, column=0, sticky="nsew")
+    scroll = ttk.Scrollbar(body, orient="vertical", command=view.yview)
+    scroll.grid(row=0, column=1, sticky="ns", padx=(4, 0))
+    view.configure(yscrollcommand=scroll.set)
+
+    view.tag_configure("h1", font=fonts["guide_h1"], foreground=p["fg"], spacing1=8, spacing3=8)
+    view.tag_configure("h2", font=fonts["guide_h2"], foreground=p["fg"], spacing1=14, spacing3=5)
+    view.tag_configure("h3", font=fonts["guide_h3"], foreground=p["fg_secondary"], spacing1=10, spacing3=4)
+    view.tag_configure("body", font=fonts["body"], foreground=p["fg"], spacing3=4)
+    view.tag_configure("bold", font=fonts["section"], foreground=p["fg"])
+    view.tag_configure("bullet", font=fonts["body"], foreground=p["fg"], lmargin1=14, lmargin2=26, spacing3=3)
+    view.tag_configure("code", font=fonts["mono"], background=p["code_bg"], foreground=p["code_fg"])
+    view.tag_configure(
+        "codeblock",
+        font=fonts["mono"],
+        background=p["code_bg"],
+        foreground=p["code_fg"],
+        lmargin1=16,
+        lmargin2=16,
+        rmargin=16,
+        spacing1=2,
+        spacing3=2,
+    )
+    view.tag_configure("spacer", spacing3=4)
+
+    try:
+        filename = "GUI_GUIDE.md" if get_language(root).chinese else "GUI_GUIDE_EN.md"
+        content = (Path(__file__).resolve().parent / filename).read_text(encoding="utf-8")
+    except OSError as exc:
+        content = str(exc)
+
+    _render_guide_markdown(view, content)
+    view.configure(state="disabled")
+
+    footer = ttk.Frame(window, padding=(20, 6, 20, 14))
+    footer.grid(row=2, column=0, sticky="ew")
+    footer.columnconfigure(0, weight=1)
+    close_btn = ttk.Button(
+        footer,
+        text=ui_text(root, "关闭", "Close"),
+        style="Accent.TButton",
+        command=window.destroy,
+    )
+    close_btn.grid(row=0, column=1, sticky="e")
+    window.bind("<Escape>", lambda _e: window.destroy())

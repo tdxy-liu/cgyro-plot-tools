@@ -11,6 +11,39 @@ from unittest.mock import patch
 
 @unittest.skipUnless(os.environ.get("CGYRO_TEST_TK_LAYOUT") == "1", "optional Tk workflow integration")
 class GuiWorkflowTests(unittest.TestCase):
+    def test_menu_colors_follow_theme_when_remapped(self):
+        from cgyro_ui_common import apply_theme
+        with self.app() as app:
+            if app.root.tk.call('tk', 'windowingsystem') != 'x11':
+                self.skipTest('Native menu Map handling requires the X11 popup loop')
+            for mode in ('dark', 'light'):
+                apply_theme(app.root, mode)
+                palette = app.root._cgyro_theme['palette']
+                for menu in (app.case_more_menu, app.time_mode_combo.choice_menu):
+                    # Exercise the real Menu Map handler without a native modal popup.
+                    menu.event_generate('<Map>')
+                    app.root.update_idletasks()
+                    for option, expected in (
+                        ('background', palette.get('page', palette['surface'])),
+                        ('activebackground', palette['surface_hover']),
+                        ('activeforeground', palette['fg']),
+                        ('disabledforeground', palette['disabled_fg']),
+                    ):
+                        self.assertEqual(str(menu.cget(option)), expected, (mode, option))
+
+    def test_reflow_binds_new_labels_without_accumulating_scroll_callbacks(self):
+        with self.app() as app:
+            app.plot_type_var.set('Flux')
+            app.update_options()
+            app.root.update_idletasks()
+            label = app._diagnostic_field_labels[app.flux_type_combo]
+            bindings = {event: label.bind(event) for event in ('<MouseWheel>', '<Button-4>', '<Button-5>')}
+            self.assertTrue(all(bindings.values()))
+            for _ in range(10):
+                app._reflow_diagnostic_forms()
+                app.root.update_idletasks()
+            self.assertEqual({event: label.bind(event) for event in bindings}, bindings)
+
     def test_more_action_menu_keeps_actions_and_cancel_behavior(self):
         from cgyro_ui_common import apply_theme
         from cgyro_ui_language import get_language
