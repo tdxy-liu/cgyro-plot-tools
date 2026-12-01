@@ -11,6 +11,16 @@ __pycache__/
 cgyro_runtime.local.json
 .runtime/
 
+# Experimental equilibrium/profile inputs belong outside the plotting source tree.
+/g[0-9]*.[0-9]*
+/p[0-9]*.[0-9]*
+
+# Retired standalone research and cluster-submission utilities.
+/find_source.py
+/remote.sh
+/remote_cgyro
+/tests/test_remote_launcher.py
+
 # OS artifacts
 .DS_Store
 Thumbs.db
