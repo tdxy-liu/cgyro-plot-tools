@@ -443,20 +443,17 @@ class CgyroUiMixin:
             pass
 
     def _enforce_pane_minimums(self, _event=None):
-        """Keep both panes usable on Tk versions without a ``minsize`` option."""
-        try:
-            pane_width = int(self.main_pane.winfo_width())
-            if pane_width <= 0:
-                return
-            left_min = int(getattr(self, "_left_pane_min_width", 340))
-            right_min = int(getattr(self, "_right_pane_min_width", 500))
-            current_position = int(self.main_pane.sashpos(0))
-            max_position = max(left_min, pane_width - right_min)
-            position = min(max(current_position, left_min), max_position)
-            if position != current_position:
-                self.main_pane.sashpos(0, position)
-        except (AttributeError, tk.TclError, ValueError):
-            pass
+        if not hasattr(self, "main_pane"):
+            return
+         try:
+             from cgyro_ui_common import enforce_paned_minimums
+         except ImportError:
+             from .cgyro_ui_common import enforce_paned_minimums
+         enforce_paned_minimums(
+            self.main_pane,
+            self._left_pane_min_width,
+            self._right_pane_min_width,
+        )
 
     def _refresh_case_summary(self, status_prefix="Ready"):
         """Show case and selection counts in the status bar."""
@@ -544,7 +541,7 @@ class CgyroUiMixin:
 
         self.options_scroll_host = host = ttk.Frame(left)
         host.grid(row=1, column=0, sticky="nsew")
-        self.left_canvas = tk.Canvas(host, height=100, width=330, highlightthickness=0,
+        self.left_canvas = tk.Canvas(host, height=100, width=280, highlightthickness=0,
                                      background=configure_theme(self.root)["background"])
         self.left_scrollbar = ttk.Scrollbar(host, command=self.left_canvas.yview)
         self.left_scrollbar.pack(side="right", fill="y")
