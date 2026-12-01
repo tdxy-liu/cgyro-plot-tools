@@ -247,7 +247,13 @@ class FullTTraceApp:
         self.export_button.grid(row=0, column=1, sticky="ne")
         self.main_pane.bind("<Configure>", self._fit_panes, add="+")
         self.main_pane.bind("<ButtonRelease-1>", self._fit_panes, add="+")
-        self.root.after_idle(lambda: self.main_pane.sashpos(0, 410))
+        def _init_sash():
+            pane_w = self.main_pane.winfo_width()
+            target = min(410, max(320, int(pane_w * 0.32))) if pane_w > 1 else 360
+            max_left = max(320, pane_w - 380) if pane_w > 1 else target
+            self.main_pane.sashpos(0, min(target, max_left))
+        self.root.after_idle(_init_sash)
+        self.main_pane.bind("<B1-Motion>", self._fit_panes, add="+")
         get_language(self.root).install_menu(menu, self.status, self._language_changed)
 
     def _language_changed(self):
@@ -290,12 +296,11 @@ class FullTTraceApp:
         return summary.format(n=len(result.panels), factors=factors, limit=scale["limit"]) + " — " + reason
 
     def _fit_panes(self, _event=None):
-        width = self.main_pane.winfo_width()
-        if width > 700:
-            current = self.main_pane.sashpos(0)
-            wanted = min(max(320, current), width - 380)
-            if current != wanted:
-                self.main_pane.sashpos(0, wanted)
+        try:
+            from cgyro_ui_common import enforce_paned_minimums
+        except ImportError:
+            from .cgyro_ui_common import enforce_paned_minimums
+        enforce_paned_minimums(self.main_pane, left_min=320, right_min=380)
 
     def _button(self, parent, text, callback):
         button = ttk.Button(parent, text=text, command=callback)
