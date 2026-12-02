@@ -11,6 +11,9 @@ __pycache__/
 cgyro_runtime.local.json
 .runtime/
 
+# Generated transfer-analysis figures and data stay local.
+/FULLT_exports/
+
 # Experimental equilibrium/profile inputs belong outside the plotting source tree.
 /g[0-9]*.[0-9]*
 /p[0-9]*.[0-9]*
