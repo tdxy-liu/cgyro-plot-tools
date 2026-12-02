@@ -554,7 +554,6 @@ class CgyroUiMixin:
         self.plot_type_combo = LocalizedCombobox(diagnostic, textvariable=self.plot_type_var, width=16, state="readonly",
                     values=["Frequency", "Growth Rate", "Flux", "Fluctuation 1D", "Fluctuation 2D", "Energy balance", "Zonal ExB Shearing Rate", "Others"])
         self.plot_type_combo.pack(fill="x", pady=(0, 8))
-        self.plot_type_combo.bind("<<ComboboxSelected>>", self.update_options)
         self.options_frame = ttk.Frame(diagnostic)
         self.options_frame.pack(fill="x")
         self.time_section = ttk.LabelFrame(panel, text=tr("时间与显示", "Time and display"), style="Card.TLabelframe")
@@ -562,6 +561,7 @@ class CgyroUiMixin:
         self._option_forms = {}
         self._init_options()
         self._add_time_display_controls()
+        self._bind_plot_option_selectors(panel)
         bind_local_scroll(panel, self.left_canvas)
         bind_local_scroll(self.left_canvas, self.left_canvas)
 
@@ -2213,25 +2213,6 @@ class CgyroUiMixin:
             self.pod_formula_vscroll,
             self.pod_formula_hscroll,
         ) = self._create_formula_panel(self.options_frame, figsize=(4.0, 2.4))
-
-        # Bind once; avoid repeated callback registration inside update_options.
-        self.flux_xaxis_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.flux_type_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.fluc_xaxis_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.fluc2d_view_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.moment_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.zf_xaxis_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.energy_balance_mode_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.energy_balance_single_quantity_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.energy_balance_single_xaxis_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.energy_balance_single_norm_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.energy_balance_transfer_xaxis_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.fft_mode_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.fft_view_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.fft_spectrum_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.others_plot_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.others_rcorr_field_combo.bind("<<ComboboxSelected>>", self.update_options)
-        self.others_pod_field_combo.bind("<<ComboboxSelected>>", self.update_options)
 
         # Initialize layout
         self.update_options()
@@ -4013,6 +3994,23 @@ class CgyroUiMixin:
         enabled = self._apply_case_selection_lock_state(capture=True)
         status = "Selection locked" if enabled else "Selection unlocked"
         self._refresh_case_summary(status)
+
+    def _bind_plot_option_selectors(self, parent):
+        """Bind each plot selector once, including nested and time controls."""
+        for widget in parent.winfo_children():
+            if isinstance(widget, LocalizedCombobox):
+                widget.bind("<<ComboboxSelected>>", self._on_plot_option_selected)
+            else:
+                self._bind_plot_option_selectors(widget)
+
+    def _on_plot_option_selected(self, event):
+        """Release an unlocked selection only when a user chooses a plot option."""
+        # Menu-backed selectors do not claim Tk's PRIMARY selection as native
+        # comboboxes did. Apply the case lock explicitly before refreshing.
+        if not self._case_selection_lock_enabled():
+            self.case_listbox.selection_clear(0, tk.END)
+            self._locked_case_names = []
+        self.update_options(event)
 
     def _on_case_listbox_select(self, event=None):
         """Track an explicit case selection while the lock option is enabled."""

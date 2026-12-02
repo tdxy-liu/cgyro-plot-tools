@@ -11,6 +11,57 @@ from unittest.mock import patch
 
 @unittest.skipUnless(os.environ.get("CGYRO_TEST_TK_LAYOUT") == "1", "optional Tk workflow integration")
 class GuiWorkflowTests(unittest.TestCase):
+    def test_case_selection_survives_plot_choices_only_when_locked(self):
+        with self.app() as app:
+            root = app.root
+            app.case_listbox.insert('end', 'case A', 'case B')
+            self.assertFalse(app.lock_case_selection_var.get())
+            for locked in (False, True, False):
+                if app.lock_case_selection_var.get() != locked:
+                    app.lock_case_selection_check.invoke()
+                for name, choice in (('plot_type_combo', 2), ('flux_type_combo', 1),
+                                     ('flux_xaxis_combo', 1), ('time_mode_combo', 3)):
+                    with self.subTest(locked=locked, selector=name):
+                        app.case_listbox.selection_clear(0, 'end')
+                        app.case_listbox.selection_set(0)
+                        app.case_listbox.event_generate('<<ListboxSelect>>')
+                        root.update()
+                        getattr(app, name).choice_menu.invoke(choice)
+                        root.update()
+                        self.assertEqual(app.case_listbox.curselection(), (0,) if locked else ())
+                        self.assertEqual(app._get_selected_case_names(),
+                                         ['case A'] if locked else ['case A', 'case B'])
+            self.assertEqual(app._locked_case_names, [])
+
+    def test_case_selection_stays_for_actions_refresh_and_cancelled_choices(self):
+        from cgyro_ui_language import get_language
+        with self.app() as app:
+            root = app.root
+            app.case_listbox.insert('end', 'case A', 'case B')
+            app.case_listbox.selection_set(1)
+            app.plot_type_combo.current(1)
+            app.update_options()
+            get_language(root).variable.set('zh')
+            get_language(root).apply()
+            root.update()
+            self.assertFalse(app.lock_case_selection_var.get())
+            self.assertEqual(app.case_listbox.curselection(), (1,))
+            if root.tk.call('tk', 'windowingsystem') == 'x11':
+                app.plot_type_combo.focus_force()
+                app.plot_type_combo.event_generate('<Down>')
+                root.update()
+                app.plot_type_combo.choice_menu.event_generate('<Escape>')
+                root.update()
+                self.assertFalse(app.plot_type_combo.choice_menu.winfo_ismapped())
+                self.assertEqual(app.case_listbox.curselection(), (1,))
+            calls = []
+            app.plot_button.configure(command=lambda: calls.append(app._get_selected_case_names()))
+            app.case_more_menu.entryconfigure(3, command=lambda: calls.append(app._get_selected_case_names()))
+            app.plot_button.invoke()
+            app.case_more_menu.invoke(3)
+            self.assertEqual(calls, [['case B'], ['case B']])
+            self.assertEqual(app.case_listbox.curselection(), (1,))
+
     def test_menu_colors_follow_theme_when_remapped(self):
         from cgyro_ui_common import apply_theme
         with self.app() as app:
